@@ -9,12 +9,16 @@
 pub mod bark;
 pub mod field;
 pub mod ground;
+pub mod masonry;
 pub mod material;
 pub mod noise;
 pub mod rng;
 pub mod rock;
 pub mod ab;
 pub mod calib;
+pub mod fit;
+pub mod preset;
+pub mod presets;
 
 /// A material Matsynth can grow, and the scan it is judged against.
 #[derive(Debug, Clone, Copy)]

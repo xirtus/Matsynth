@@ -457,3 +457,79 @@ pub fn mud_leaves(seed: u64) -> GroundParams {
         ],
     }
 }
+
+/// Template: gravel and pebbles over grit.
+pub fn gravel(seed: u64) -> GroundParams {
+    let f = |kind, per_m2, size, age, clump, clump_m, fresh, dry| Fall { kind, per_m2, size, age, clump, clump_m, fresh, dry };
+    GroundParams {
+        seed,
+        size_m: 2.0,
+        soil: [0.16, 0.14, 0.11],
+        soil_damp: [0.10, 0.09, 0.07],
+        bed_relief: 0.006,
+        soil_rough: 0.9,
+        falls: vec![
+            f(Kind::Crumb, 20000.0, (0.001, 0.003), (0.9, 1.0), 0.0, 0.2, [0.18, 0.16, 0.13], [0.18, 0.16, 0.13]),
+            f(Kind::Pebble, 2500.0, (0.006, 0.018), (0.0, 0.0), 0.0, 0.2, [0.30, 0.27, 0.23], [0.30, 0.27, 0.23]),
+            f(Kind::Pebble, 500.0, (0.015, 0.04), (0.0, 0.0), 0.2, 0.4, [0.22, 0.20, 0.17], [0.22, 0.20, 0.17]),
+            f(Kind::Leaf(LeafShape::Ellipse), 40.0, (0.015, 0.04), (0.4, 0.8), 0.5, 0.4, [0.30, 0.20, 0.10], [0.22, 0.15, 0.08]),
+        ],
+    }
+}
+
+/// Template: grass sward with straw thatch.
+pub fn grass(seed: u64) -> GroundParams {
+    let f = |kind, per_m2, size, age, clump, clump_m, fresh, dry| Fall { kind, per_m2, size, age, clump, clump_m, fresh, dry };
+    GroundParams {
+        seed,
+        size_m: 2.0,
+        soil: [0.14, 0.11, 0.07],
+        soil_damp: [0.09, 0.07, 0.045],
+        bed_relief: 0.008,
+        soil_rough: 0.95,
+        falls: vec![
+            f(Kind::Crumb, 5000.0, (0.002, 0.005), (0.8, 1.0), 0.0, 0.2, [0.14, 0.11, 0.07], [0.14, 0.11, 0.07]),
+            f(Kind::Straw, 4000.0, (0.03, 0.08), (0.4, 0.8), 0.2, 0.4, [0.35, 0.30, 0.17], [0.32, 0.27, 0.16]),
+            f(Kind::Tuft, 8000.0, (0.02, 0.06), (0.0, 0.25), 0.3, 0.3, [0.10, 0.20, 0.04], [0.30, 0.26, 0.13]),
+            f(Kind::Leaf(LeafShape::Trefoil), 400.0, (0.01, 0.02), (0.0, 0.2), 0.7, 0.3, [0.10, 0.18, 0.04], [0.25, 0.22, 0.1]),
+        ],
+    }
+}
+
+/// Template: fine sand or dry soil with a few stones and bits of straw.
+pub fn sand(seed: u64) -> GroundParams {
+    let f = |kind, per_m2, size, age, clump, clump_m, fresh, dry| Fall { kind, per_m2, size, age, clump, clump_m, fresh, dry };
+    GroundParams {
+        seed,
+        size_m: 2.0,
+        soil: [0.40, 0.33, 0.24],
+        soil_damp: [0.30, 0.25, 0.18],
+        bed_relief: 0.01,
+        soil_rough: 0.95,
+        falls: vec![
+            f(Kind::Crumb, 40000.0, (0.0008, 0.002), (0.9, 1.0), 0.0, 0.2, [0.42, 0.35, 0.26], [0.42, 0.35, 0.26]),
+            f(Kind::Pebble, 300.0, (0.003, 0.012), (0.0, 0.0), 0.3, 0.3, [0.35, 0.30, 0.24], [0.35, 0.30, 0.24]),
+            f(Kind::Straw, 60.0, (0.02, 0.05), (0.5, 0.9), 0.0, 0.2, [0.40, 0.33, 0.22], [0.35, 0.29, 0.20]),
+        ],
+    }
+}
+
+/// Template: thick autumn leaf litter, several species.
+pub fn leaves(seed: u64) -> GroundParams {
+    let f = |kind, per_m2, size, age, clump, clump_m, fresh, dry| Fall { kind, per_m2, size, age, clump, clump_m, fresh, dry };
+    GroundParams {
+        seed,
+        size_m: 2.0,
+        soil: [0.10, 0.07, 0.045],
+        soil_damp: [0.06, 0.045, 0.03],
+        bed_relief: 0.01,
+        soil_rough: 0.9,
+        falls: vec![
+            f(Kind::Crumb, 4000.0, (0.002, 0.005), (0.8, 1.0), 0.0, 0.2, [0.10, 0.07, 0.045], [0.10, 0.07, 0.045]),
+            f(Kind::Leaf(LeafShape::Lobed), 900.0, (0.05, 0.10), (0.4, 1.0), 0.2, 0.5, [0.40, 0.22, 0.08], [0.25, 0.15, 0.07]),
+            f(Kind::Leaf(LeafShape::Ellipse), 1600.0, (0.03, 0.07), (0.3, 0.9), 0.2, 0.4, [0.45, 0.26, 0.09], [0.28, 0.17, 0.08]),
+            f(Kind::Leaf(LeafShape::Palmate), 500.0, (0.05, 0.11), (0.2, 0.7), 0.3, 0.5, [0.50, 0.24, 0.07], [0.30, 0.16, 0.07]),
+            f(Kind::Twig, 40.0, (0.04, 0.14), (0.2, 0.6), 0.0, 0.2, [0.16, 0.12, 0.08], [0.12, 0.09, 0.06]),
+        ],
+    }
+}
