@@ -1,16 +1,31 @@
 [package]
-name = "foreplay-matsynth"
-description = "Matsynth: photoreal PBR materials grown by simulating how they form (bark, forest floor, rock), A/B-judged against photo scans"
-version.workspace = true
-edition.workspace = true
+name = "matsynth"
+description = "Matsynth: photoreal PBR materials grown by simulating how they form (bark, forest floor, rock, mud), A/B-judged against photo scans"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
 license = "MPL-2.0"
+repository = "https://github.com/xirtus/Matsynth"
+readme = "README.md"
+keywords = ["pbr", "procedural", "texture", "material", "gamedev"]
+categories = ["graphics", "game-development", "multimedia::images"]
+exclude = ["docs/"]
 
 [dependencies]
-image = { workspace = true }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 
 [[bin]]
 name = "matsynth"
 path = "src/bin/matsynth.rs"
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.release]
+opt-level = 3

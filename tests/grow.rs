@@ -1,5 +1,5 @@
 //! Every material grows, is finite, deterministic and tiles.
-use foreplay_matsynth::{grow, MATERIALS};
+use matsynth::{grow, MATERIALS};
 
 #[test]
 fn materials_grow_deterministic_and_tile() {

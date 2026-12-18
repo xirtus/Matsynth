@@ -5,7 +5,7 @@
 //! `matsynth ab --refs DIR --out DIR [--mats a,b] [--fit]`
 //!     grow, (re)fit the tone curves to the scans with --fit, write side-by-side sheets and
 //!     a markdown score table (`ab.md`).
-use foreplay_matsynth::*;
+use matsynth::*;
 use std::path::PathBuf;
 
 fn main() {

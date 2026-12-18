@@ -1,0 +1,119 @@
+# Matsynth
+
+**Photoreal PBR materials grown from math.**
+
+A physically modelled synth fakes a piano by simulating the string and the soundboard instead
+of playing back recordings. Matsynth does the same for textures: instead of shipping megabytes
+of photo scans, it simulates how a surface *formed* (bark splitting as a trunk widens, leaves
+falling and rotting, rock jointing and weathering) and bakes the result into the same maps a
+scan ships: albedo, OpenGL normal, roughness and height.
+
+![Four materials grown by Matsynth: forest floor, willow bark, rock face, mud and leaves](docs/reports/matsynth/grown_albedo.jpg)
+![Their normal maps](docs/reports/matsynth/grown_normal.jpg)
+
+<sub>Forest floor, willow bark, rock face, mud and leaves. Every pixel above was grown by the simulation; no photo went in.</sub>
+
+| | Photo scans | Matsynth |
+|---|---|---|
+| Size for these four surfaces | 11.0 MB (1k JPEGs) | **92 KB** of Rust and fitted curves |
+| Resolution | fixed | any (512 to 4k and up), tileable |
+| Variations | one per scan | one per seed |
+| Time to make all four at 1024² | download | ~2.8 s on 4 CPU cores |
+
+## Scan or synth? In the forest you can't tell
+
+The same frame from the [Foreplay](https://github.com/xirtus/Foreplay) engine's Flora forest,
+rendered once with Poly Haven scans and once with Matsynth materials grown at startup. Only the
+ground, rock and bark textures change.
+
+| Poly Haven scans | Matsynth |
+|---|---|
+| ![Glade with scans](docs/reports/matsynth/bench_glade_scan.jpg) | ![Glade with Matsynth](docs/reports/matsynth/bench_glade_synth.jpg) |
+| ![Forest floor close-up with scans](docs/reports/matsynth/bench_floor_scan.jpg) | ![Forest floor close-up with Matsynth](docs/reports/matsynth/bench_floor_synth.jpg) |
+
+## Side by side with the scans
+
+Each sheet: **left the photo scan, right Matsynth**. Top row lit by the same low sun using each
+side's own normal and roughness maps, middle row albedo, bottom row normal map.
+
+| Willow bark | Rock face |
+|---|---|
+| ![Bark: scan left, synth right](docs/reports/matsynth/ab_bark.jpg) | ![Rock face: scan left, synth right](docs/reports/matsynth/ab_rock_face.jpg) |
+| **Forest floor** | **Mud and leaves** |
+| ![Forest floor: scan left, synth right](docs/reports/matsynth/ab_forest_floor.jpg) | ![Mud and leaves: scan left, synth right](docs/reports/matsynth/ab_mud_leaves.jpg) |
+
+How close each one is, measured by `matsynth ab` (round 1; lower distance is closer, under
+about 2 dB the spectra are close):
+
+| Material | Grows | Mean colour scan / synth | Brightness-spectrum distance |
+|---|---|---|---|
+| `mud_leaves` | mud bed, rotting leaves, clover rosettes colonising in patches | 101 84 51 / 99 85 49 | **1.41 dB** |
+| `rock_face` | joint families with T-junctions, blocks, fracture facets, rounding, stains, chips | 85 71 57 / 85 71 57 | **2.06 dB** |
+| `bark` | splits from girth-growth strain, interlacing furrows, fibre strips | 66 53 42 / 66 54 44 | **3.22 dB** |
+| `forest_floor` | soil bed, leaves, straw and twigs deposited and rotting, grass tufts | 145 135 93 / 141 136 92 | **3.59 dB** |
+
+Honest status: at forest viewing distance the grown materials hold up; at arm's length bark
+scales, grass blades and rock joints still read as synthetic. Automatic shape fitting and a
+preset library fitted to many more scans are in progress.
+
+The full illustrated report (method, judge, scores, how to add a material) is in
+[`docs/reports/matsynth/index.html`](docs/reports/matsynth/index.html); the short rules are in
+[`docs/METHOD.md`](docs/METHOD.md).
+
+## Use it
+
+```sh
+# grow all four materials, written with Poly Haven file names (bark_willow_diff_1k.png ...)
+cargo run --release -- gen --out out/ [--size 2048] [--seed 7] [--mats bark,rock_face]
+
+# judge against reference scans: needs <scan>_{diff,nor_gl,rough}_1k.jpg in DIR
+cargo run --release -- ab --refs DIR --out ab/ [--fit]
+```
+
+`gen` writes `<scan>_diff`, `_nor_gl`, `_rough` and `_disp` PNGs named like the Poly Haven
+scan each material replaces, so an engine swaps a scan for a grown map by path. `ab` writes
+`ab_<material>.png` sheets and an `ab.md` score table; `--fit` refits the tone curves in
+`fits/` (37 numbers per material).
+
+As a library:
+
+```toml
+[dependencies]
+matsynth = { git = "https://github.com/xirtus/Matsynth" }
+```
+
+```rust
+// Grow a 1024² rock face with its fitted tone curve; deterministic per seed, tileable.
+let rock = matsynth::grow("rock_face", 1024, 7).unwrap();
+rock.write(std::path::Path::new("out"), "rock_face_04")?;
+
+// Or the four surfaces Flora samples, as RGBA8 (albedo + roughness, normal) pairs.
+let layers = matsynth::flora_layers(1024, 7);
+```
+
+## How it works
+
+1. **Name the process.** What physically made this surface? Growth strain, deposition and
+   rot, fracture and weathering. One engine per process: `bark.rs`, `ground.rs`, `rock.rs`.
+2. **Simulate it.** Grow a tileable height field plus per-texel state (age, wetness, which
+   piece lies on top).
+3. **Bake the layers** a scan ships: albedo, GL normal, roughness, height.
+4. **A/B against the scan** (`ab.rs`): same light on both sides, plus numbers: brightness and
+   slope spectra per octave, mean tilt, colour, grain direction.
+5. **Fit and iterate** (`calib.rs`): only tone is fitted to the scan. Shape always comes from
+   changing the simulation, never from painting the output.
+
+Rules for contributions are in [`docs/METHOD.md`](docs/METHOD.md): every change goes through
+`ab`, materials stay tileable and deterministic (`tests/grow.rs`), and component colours are
+measured from the scan, not picked by eye.
+
+## Credits and licence
+
+Matsynth is licensed under the [Mozilla Public License 2.0](LICENSE). It started as the
+`foreplay-matsynth` crate in [Foreplay](https://github.com/xirtus/Foreplay), which uses it for
+its Flora forests.
+
+The reference scans in the comparison images are from [Poly Haven](https://polyhaven.com) and
+are **CC0** (public domain): `bark_willow`, `forrest_ground_01`, `rock_face_04` and
+`brown_mud_leaves_01`. No scan files are stored in this repository; `ab` reads them from a
+folder you download yourself.
