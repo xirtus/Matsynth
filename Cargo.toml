@@ -18,6 +18,10 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 name = "matsynth"
 path = "src/bin/matsynth.rs"
 
+[[bin]]
+name = "matsynth_object"
+path = "src/bin/matsynth_object.rs"
+
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 missing_debug_implementations = "warn"
