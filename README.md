@@ -144,6 +144,26 @@ cargo run --release --bin matsynth_object -- --out out/ [--size 1024] [--spp 512
 It renders each scene three ways (plain tiled, baked, reference path tracer) and writes
 luminance RMSE and timings to `results_raw.md`.
 
+## Events: regrow the touched patch
+
+`events.rs` turns a grown ground into a living surface. A game sends what happened (tyre slid,
+boot stepped, splash, rain, dig) and Matsynth changes the soil state physically (Bekker
+sinkage, ruts whose berms hold the rut's volume, compaction, water storage and runoff,
+drying, grass recovery, slumping), then re-bakes only the touched 32-texel tiles:
+
+```rust
+use matsynth::events::{Event, Surface};
+let mut s = Surface::new("park_dirt", 1024).unwrap();
+s.apply(&Event::TyreSlide { path: vec![[0.2, 1.0], [2.8, 1.4]], width: 0.2, load: 3500.0, slip: 0.6 });
+s.advance(3.0 * 3600.0);
+for r in s.bake() {
+    let (albedo_rough, normal) = s.rgba8(r); // upload just this rectangle
+}
+```
+
+`cargo run --release --bin matsynth_events -- --out DIR` runs a scripted demo (car, walker,
+splash, rain, a day of drying) and writes lit renders and timings.
+
 ## How it works
 
 1. **Name the process.** What physically made this surface? Growth strain, deposition and

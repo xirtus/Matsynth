@@ -8,6 +8,7 @@
 //! bakes at any resolution. `ab` judges each one against a reference scan, PMS-style.
 pub mod bark;
 pub mod bvh;
+pub mod events;
 pub mod field;
 pub mod ground;
 pub mod marks;
