@@ -49,6 +49,8 @@ pub struct RockParams {
     pub round_d: f32,
     /// Joint depth (metres).
     pub joint_d: f32,
+    /// Width of the dark damp band along joints (texels at 1k).
+    pub stain_w: f32,
     /// Chips per m^2 near joints.
     pub chips: f32,
     /// Rock colours (linear): dark, mid, crust.
@@ -63,17 +65,18 @@ pub fn rock_face(seed: u64) -> RockParams {
         seed,
         size_m: 2.0,
         sets: vec![
-            JointSet { angle: -0.72, spread: 0.06, count: 4, length: 0.0, aperture: 1.8 },
-            JointSet { angle: 0.75, spread: 0.2, count: 10, length: 0.0, aperture: 1.0 },
-            JointSet { angle: -0.2, spread: 0.6, count: 14, length: 160.0, aperture: 0.9 },
+            JointSet { angle: -0.72, spread: 0.06, count: 4, length: 0.0, aperture: 0.9 },
+            JointSet { angle: 0.75, spread: 0.2, count: 10, length: 0.0, aperture: 0.5 },
+            JointSet { angle: -0.2, spread: 0.6, count: 14, length: 160.0, aperture: 0.45 },
         ],
-        block_step: 0.025,
+        block_step: 0.04,
         facet_tilt: 0.000_06,
         facets: 9,
         rough_amp: 0.022,
-        round_r: 16.0,
-        round_d: 0.014,
-        joint_d: 0.007,
+        round_r: 6.0,
+        round_d: 0.004,
+        joint_d: 0.003,
+        stain_w: 5.0,
         chips: 1800.0,
         rock: [[0.050, 0.037, 0.025], [0.090, 0.064, 0.041], [0.150, 0.100, 0.061]],
         chip: [[0.16, 0.12, 0.085], [0.26, 0.21, 0.15]],
@@ -215,7 +218,7 @@ pub fn grow(p: &RockParams, n: usize) -> Material {
     let mut h = vec![0.0f32; n * n];
     let mut crust = vec![0.0f32; n * n];
     {
-        let (joint, dist, block) = (&joint, &dist, &block);
+        let (dist, block) = (&dist, &block);
         let mut packed = vec![(0.0f32, 0.0f32); n * n];
         par_rows(&mut packed, n, |y, row| {
             for (x, o) in row.iter_mut().enumerate() {
@@ -238,7 +241,8 @@ pub fn grow(p: &RockParams, n: usize) -> Material {
                 let tilt = 0.04 / tau * ((bh(b, 6) - 0.5) * (tau * u).sin() + (bh(b, 7) - 0.5) * (tau * v).sin());
                 let d = dist[i];
                 let rnd = p.round_d * (1.0 - smooth(0.0, p.round_r * scale, d)).powi(2);
-                let jd = if joint[i] > 0.0 { p.joint_d * (0.6 + 0.4 * bh(b, 3)) } else { 0.0 };
+                // A V-shaped joint that opens to the surface, not a slot: slots read as ink lines.
+                let jd = p.joint_d * (0.6 + 0.4 * bh(b, 3)) * (1.0 - smooth(0.0, 1.0 + 2.5 * scale, d));
                 let hh = off + tilt + facet + fr + knobs - rnd - jd;
                 let _ = ridge;
                 // Exposed tops grow a weathering crust; fresh facets stay darker.
@@ -266,8 +270,8 @@ pub fn grow(p: &RockParams, n: usize) -> Material {
         c = lerp3(c, [c[0] * 1.35, c[1] * 1.05, c[2] * 0.8], orange);
         c = lerp3(c, p.rock[2], 0.6 * crust[i] * smooth(0.4, 0.9, m));
         // Water runs along joints and darkens them.
-        let wet = 1.0 - smooth(0.0, 5.0 * scale, dist[i]);
-        c = c.map(|v| v * (1.0 - 0.25 * wet));
+        let wet = 1.0 - smooth(0.0, p.stain_w * scale, dist[i]);
+        c = c.map(|v| v * (1.0 - 0.12 * wet));
         let cv = (cav.d[i] / (0.4 * p.round_d)).clamp(-1.0, 1.0);
         let k = 1.0 + 0.25 * cv;
         col[i] = c.map(|v| v * k);

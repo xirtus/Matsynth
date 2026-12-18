@@ -5,6 +5,11 @@
 //! `matsynth ab --refs DIR --out DIR [--mats a,b] [--fit]`
 //!     grow, (re)fit the tone curves to the scans with --fit, write side-by-side sheets and
 //!     a markdown score table (`ab.md`).
+//! `matsynth fit --refs DIR --scan NAME --engine bark|rock|ground --size-m M [--name N] [--passes 3] --out DIR`
+//!     fit a new preset to a scan: palette, template, shape search, tone. Writes
+//!     `presets/<name>.preset` in the crate and an A/B sheet `ab_<name>.png` in DIR.
+//! `matsynth preset NAME [--size 1024] --out DIR` grow a shipped preset.
+//! `matsynth list` list shipped presets with their scores.
 use matsynth::*;
 use std::path::PathBuf;
 
@@ -20,6 +25,45 @@ fn main() {
         None => MATERIALS.to_vec(),
     };
     let cmd = args.get(1).map(String::as_str).unwrap_or("gen");
+    if cmd == "list" {
+        for p in presets::all() {
+            let s = p.score.unwrap_or([0.0; 4]);
+            println!("{:28} {:6} lum {:5.2} slope {:5.2} tilt {:4.1}", p.name, p.engine_name(), s[0], s[1], s[2]);
+        }
+        return;
+    }
+    if cmd == "preset" {
+        let name = args.get(2).expect("preset NAME");
+        let p = presets::get(name).unwrap_or_else(|| panic!("unknown preset {name}"));
+        std::fs::create_dir_all(&out).expect("out dir");
+        let t = std::time::Instant::now();
+        p.grow(size).write(&out, &p.scan).expect("write maps");
+        eprintln!("{name}: {size}^2 grown in {:.2}s", t.elapsed().as_secs_f32());
+        return;
+    }
+    if cmd == "fit" {
+        let refs = PathBuf::from(get("--refs").expect("--refs DIR"));
+        let scan = get("--scan").expect("--scan NAME");
+        let name = get("--name").unwrap_or_else(|| scan.clone());
+        let engine = get("--engine").expect("--engine bark|rock|ground");
+        let size_m: f32 = get("--size-m").and_then(|s| s.parse().ok()).expect("--size-m M");
+        let passes: usize = get("--passes").and_then(|s| s.parse().ok()).unwrap_or(3);
+        let starts = preset::templates(&engine);
+        let target = fit::Target::load(&refs, &scan, starts[0].align_grain);
+        let t = std::time::Instant::now();
+        let mut log = |l: &str| eprintln!("{name}: {l}");
+        let mut p = fit::fit(&name, &scan, starts, &target, size_m, passes, &mut log);
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("presets");
+        std::fs::create_dir_all(&dir).expect("presets dir");
+        std::fs::write(dir.join(format!("{name}.preset")), p.to_text()).expect("write preset");
+        std::fs::create_dir_all(&out).expect("out dir");
+        let m = p.grow(target.full.n);
+        ab::sheet(&target.full, &ab::Layers::from_material(&m), &out.join(format!("ab_{name}.png")), &name);
+        let md = ab::report(&format!("{name} vs {scan}"), &ab::stats(&ab::Layers::from_material(&m)), &ab::stats(&target.full));
+        std::fs::write(out.join(format!("{name}.md")), md).expect("write md");
+        eprintln!("{name}: fitted in {:.0}s", t.elapsed().as_secs_f32());
+        return;
+    }
     std::fs::create_dir_all(&out).expect("out dir");
     let mut md = String::from("# Matsynth A/B against Poly Haven scans\n\n");
     for e in mats {

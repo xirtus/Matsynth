@@ -244,7 +244,7 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
     // Opening and depth of each split grow with the girth added since it formed.
     let open_of = |c: &Crack, taper: f32| {
         let age = ((1.0 - c.s_birth) / (1.0 - p.r0)).clamp(0.0, 1.0);
-        (p.open_max * scale * age.powf(0.9) * taper.sqrt()).max(1.2 * scale)
+        (p.open_max * scale * age.powf(0.9) * taper.sqrt()).max(0.7 * scale)
     };
     let depth_of = |c: &Crack, taper: f32| {
         let age = ((1.0 - c.s_birth) / (1.0 - p.r0)).clamp(0.0, 1.0);
@@ -313,7 +313,7 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
     }
 
     // Bark walls crumble: soften the split edges a little.
-    let soft = Field { n, d: h }.blur((2.0 * scale) as usize + 1, 2);
+    let soft = Field { n, d: h }.blur((1.0 * scale) as usize + 1, 2);
     let mut h = soft.d;
     // Fibres along the trunk.
     let fib = Field::from_fn(n, |x, y| fbm_aniso(x as f32 / nf, y as f32 / nf, 96, 6, 3, 0.6, seed32 ^ 0xF1));
@@ -402,7 +402,7 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
                     let lift = p.scale_lift * (0.3 + 1.2 * r);
                     let edge = (across.min(1.0 - across) * lane_w).min(99.0);
                     let open = crate::rng::hashf(li, (v * 9.0) as i32 + (seg as i32) * 31, seed32 ^ 0x5EA);
-                    let seam = (1.0 - smooth(0.0, (0.8 + 2.5 * open) * scale, edge)) * smooth(0.35, 0.6, open);
+                    let seam = (1.0 - smooth(0.0, (0.5 + 1.8 * open) * scale, edge)) * smooth(0.35, 0.6, open);
                     let ht = lift * fr.powf(2.2) + 0.6 * p.scale_lift * r - p.scale_lift * 0.9 * seam;
                     *o = (ht, seam, fr.powf(6.0) * (0.5 + r));
                 }
@@ -429,13 +429,13 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
     let ao = Material { n, size_m: p.size_m, albedo: Vec::new(), height: height.clone(), rough: Field::new(1, 0.0) }.ao();
 
     // Colour from how weathered each spot is.
-    let cav = height.cavity((6.0 * scale) as usize + 1);
+    let cav = height.cavity((4.0 * scale) as usize + 1);
     let mottle = Field::from_fn(n, |x, y| fbm(x as f32 / nf, y as f32 / nf, 8, 5, 0.6, seed32 ^ 0xC0));
     let mut albedo = vec![[0.0f32; 3]; n * n];
     let mut rough = Field::new(n, 0.0);
     for i in 0..n * n {
         let f = furrow[i];
-        let mut c = lerp3(p.col_face, p.col_furrow, smooth(0.15, 0.9, f));
+        let mut c = lerp3(p.col_face, p.col_furrow, smooth(0.35, 0.95, f));
         c = lerp3(c, p.col_inner, (young[i] * 1.6).clamp(0.0, 1.0) * smooth(0.1, 0.6, f));
         c = lerp3(c, p.col_edge, 0.2 * edge[i].clamp(0.0, 1.0));
         let cv = (cav.d[i] / (0.15 * p.depth_max)).clamp(-1.0, 1.0);

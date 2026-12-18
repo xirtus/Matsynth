@@ -91,6 +91,37 @@ rock.write(std::path::Path::new("out"), "rock_face_04")?;
 let layers = matsynth::flora_layers(1024, 7);
 ```
 
+## The preset library
+
+`presets/*.preset` holds materials fitted automatically to CC0 Poly Haven scans: 22 barks,
+35 rock faces and cliffs, 35 grounds (litter, mud, grass, gravel, sand). A preset is a small
+text file: which engine grows it, its shape numbers, a patina layer and the fitted tone
+curves. All of them together weigh a few hundred kilobytes; the same scans at 1k are hundreds
+of megabytes. They are compiled in, so `matsynth::presets::get("pine_bark")` needs no files.
+
+```sh
+cargo run --release -- list                                   # every preset with its scores
+cargo run --release -- preset pine_bark --size 2048 --out out/  # grow one as Poly Haven-named maps
+
+# fit a new preset to a scan: needs <scan>_{diff,nor_gl,rough,disp}_1k.jpg in DIR
+cargo run --release -- fit --refs DIR --scan rock_wall_08 --engine rock --size-m 2.0 --out ab/
+```
+
+The fitter (`fit.rs`) does what a person tuning a synth patch to a recording would do:
+
+1. **Palette**: k-means of the scan's colours; each engine colour moves toward the scan
+   cluster it feeds.
+2. **Template**: every starting preset of the engine is grown once; the closest wins.
+3. **Measured structure**: rock joint directions come from the scan's edge directions;
+   crack width comes from the scan's height map at full size and is matched before the search,
+   so cracks are never wider than the real ones.
+4. **Shape search**: coordinate search over the engine's shape numbers at 256 px, judged by
+   the A/B distance after a tone fit.
+5. **Tone**: brightness, white balance and roughness curves at full size.
+
+`size_m` is the scan's real width from Poly Haven's metadata, so a fitted preset has the
+right scale in metres.
+
 ## How it works
 
 1. **Name the process.** What physically made this surface? Growth strain, deposition and

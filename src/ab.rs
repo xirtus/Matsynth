@@ -39,7 +39,10 @@ impl Layers {
         let d = load_rgb(&find("diff"));
         let nm = load_rgb(&find("nor_gl"));
         let r = load_rgb(&find("rough"));
-        let n = d.width() as usize;
+        // Non-square scans (1 x 2 m bark): judge the top square.
+        let n = d.width().min(d.height()) as usize;
+        let sq = |im: image::RgbImage| if im.width() == im.height() { im } else { image::imageops::crop_imm(&im, 0, 0, n as u32, n as u32).to_image() };
+        let (d, nm, r) = (sq(d), sq(nm), sq(r));
         let albedo = d.pixels().map(|p| [0, 1, 2].map(|i| from_srgb(p[i] as f32 / 255.0))).collect();
         let normal = nm
             .pixels()
@@ -51,6 +54,34 @@ impl Layers {
             .collect();
         let rough = Field { n, d: r.pixels().map(|p| p[0] as f32 / 255.0).collect() };
         Layers { n, albedo, normal, rough }
+    }
+
+    /// Box-filter down by an integer factor.
+    pub fn shrink(&self, f: usize) -> Layers {
+        let n = self.n / f;
+        let mut albedo = vec![[0.0f32; 3]; n * n];
+        let mut normal = vec![[0.0f32; 3]; n * n];
+        let mut rough = vec![0.0f32; n * n];
+        let w = 1.0 / (f * f) as f32;
+        for y in 0..n {
+            for x in 0..n {
+                let o = y * n + x;
+                for dy in 0..f {
+                    for dx in 0..f {
+                        let i = (y * f + dy) * self.n + x * f + dx;
+                        for k in 0..3 {
+                            albedo[o][k] += self.albedo[i][k] * w;
+                            normal[o][k] += self.normal[i][k];
+                        }
+                        rough[o] += self.rough.d[i] * w;
+                    }
+                }
+                let v = normal[o];
+                let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-6);
+                normal[o] = v.map(|c| c / l);
+            }
+        }
+        Layers { n, albedo, normal, rough: Field { n, d: rough } }
     }
 
     /// Layers of a grown material.
