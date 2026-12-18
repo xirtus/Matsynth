@@ -41,6 +41,26 @@ fn main() {
         eprintln!("{name}: {size}^2 grown in {:.2}s", t.elapsed().as_secs_f32());
         return;
     }
+    if cmd == "marks" {
+        // Mark statistics of a scan's height map against a synth's.
+        let refs = PathBuf::from(get("--refs").expect("--refs DIR"));
+        let scan = get("--scan").expect("--scan NAME");
+        let align = has("--align");
+        let t = fit::Target::load(&refs, &scan, align);
+        let disp = t.disp.as_ref().expect("scan needs a disp map");
+        let m = if let Some(pn) = get("--preset") {
+            presets::get(&pn).unwrap_or_else(|| panic!("unknown preset {pn}")).grow(t.full.n)
+        } else {
+            grow(&get("--mat").expect("--preset NAME or --mat NAME"), t.full.n, seed).expect("known material")
+        };
+        let r: usize = get("--radius").and_then(|s| s.parse().ok()).unwrap_or(12);
+        for (kind, lbl) in [(marks::Kind::Crack, "cracks"), (marks::Kind::Ridge, "ridges")] {
+            let a = marks::stats(&marks::find(disp, kind, r, 6), t.full.n);
+            let b = marks::stats(&marks::find(&m.height, kind, r, 6), t.full.n);
+            println!("{lbl}\n  scan  {}\n  synth {}\n  distance {:.2}", marks::line(&a), marks::line(&b), marks::distance(&b, &a));
+        }
+        return;
+    }
     if cmd == "fit" {
         let refs = PathBuf::from(get("--refs").expect("--refs DIR"));
         let scan = get("--scan").expect("--scan NAME");
@@ -48,7 +68,11 @@ fn main() {
         let engine = get("--engine").expect("--engine bark|rock|ground");
         let size_m: f32 = get("--size-m").and_then(|s| s.parse().ok()).expect("--size-m M");
         let passes: usize = get("--passes").and_then(|s| s.parse().ok()).unwrap_or(3);
-        let starts = preset::templates(&engine);
+        let mut starts = preset::templates(&engine);
+        if let Some(tn) = get("--template") {
+            starts.retain(|p| p.name == tn);
+            assert!(!starts.is_empty(), "unknown template {tn}");
+        }
         let target = fit::Target::load(&refs, &scan, starts[0].align_grain);
         let t = std::time::Instant::now();
         let mut log = |l: &str| eprintln!("{name}: {l}");

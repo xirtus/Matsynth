@@ -218,6 +218,8 @@ pub fn fit(name: &str, scan: &str, mut starts: Vec<Preset>, t: &Target, size_m: 
         }
         step = step.sqrt();
     }
+    // Shapes of single marks (length, taper, lean, density) at 512, where they are visible.
+    match_marks(&mut cur, t, passes.min(2), log);
     // Shapes moved, so check the crack width once more.
     match_cracks(&mut cur, t, 2, log);
     // Tone at full size, and the score a user will see.
@@ -425,4 +427,83 @@ pub fn match_spacing(p: &mut Preset, t: &Target, rounds: usize, log: &mut dyn Fn
             m.aspect = (m.aspect * kx / ky).clamp(0.4, 6.0);
         }
     }
+}
+
+/// Size the mark statistics are compared at (texels).
+const MARKS_N: usize = 512;
+
+/// Mark statistics of a height field at `MARKS_N`: (cracks, ridges).
+fn mark_stats(h: &crate::field::Field) -> (crate::marks::MarkStats, crate::marks::MarkStats) {
+    use crate::marks::{find, stats, Kind};
+    let r = 6 * h.n / MARKS_N;
+    (stats(&find(h, Kind::Crack, r, 4), h.n), stats(&find(h, Kind::Ridge, r, 4), h.n))
+}
+
+/// Knobs that shape single marks, per engine.
+fn mark_knobs(p: &Preset) -> &'static [&'static str] {
+    match p.engine {
+        crate::preset::Engine::Bark(_) => &["crit_width", "mean_len", "wander", "lean", "tip", "shards", "shard_len", "shard_wid", "shard_lift", "ridge"],
+        _ => &[],
+    }
+}
+
+/// Fit the shapes of single cracks and ridges: the spectrum can't tell a short lens-shaped
+/// fissure from a long straight furrow of the same width, so this stage adds the distance
+/// between the scan's and the synth's mark statistics (marks.rs) to the spectrum cost and
+/// searches the knobs that shape marks.
+pub fn match_marks(p: &mut Preset, t: &Target, passes: usize, log: &mut dyn FnMut(&str)) {
+    let Some(disp) = &t.disp else { return };
+    let names = mark_knobs(p);
+    if names.is_empty() || passes == 0 {
+        return;
+    }
+    let mut d = disp.clone();
+    while d.n > MARKS_N {
+        d = d.half();
+    }
+    let want = mark_stats(&d);
+    let cost_of = |q: &Preset| -> (f32, f32, f32) {
+        let (spec, _, _) = judge(q, t, SEARCH_N, &t.small, &t.stats);
+        let (c, r) = mark_stats(&q.grow_raw(d.n).height);
+        let dc = crate::marks::distance(&c, &want.0);
+        let dr = crate::marks::distance(&r, &want.1);
+        (spec + 4.0 * (dc + 0.5 * dr), dc, dr)
+    };
+    let (mut cost, dc, dr) = cost_of(p);
+    log(&format!("marks: scan cracks {}", crate::marks::line(&want.0)));
+    log(&format!("marks: start cost {cost:.3} (crack shape {dc:.2}, ridge shape {dr:.2})"));
+    let mut step = 1.6f32;
+    for pass in 0..passes {
+        let nk = p.knobs().len();
+        for ki in 0..nk {
+            let (kname, v0, lo, hi) = {
+                let mut ks = p.knobs();
+                let k = &mut ks[ki];
+                (k.name, k.v.get(), k.lo, k.hi)
+            };
+            if !names.contains(&kname) {
+                continue;
+            }
+            for v in [v0 * step, v0 / step] {
+                let v = v.clamp(lo, hi);
+                if (v - v0).abs() < 1e-9 {
+                    continue;
+                }
+                let mut cand = p.clone();
+                let before = cand.sizes();
+                cand.knobs()[ki].v.set(v);
+                cand.fix_sizes(&before);
+                let (c, dc, dr) = cost_of(&cand);
+                if c < cost - 1e-3 {
+                    log(&format!("marks pass {pass} {kname} {v0:.4} -> {v:.4}: {cost:.3} -> {c:.3} (crack {dc:.2}, ridge {dr:.2})"));
+                    cost = c;
+                    *p = cand;
+                    break;
+                }
+            }
+        }
+        step = step.sqrt();
+    }
+    let (c, _) = mark_stats(&p.grow_raw(d.n).height);
+    log(&format!("marks: synth cracks {}", crate::marks::line(&c)));
 }

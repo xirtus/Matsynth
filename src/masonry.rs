@@ -135,7 +135,8 @@ fn locate(p: &MasonryParams, x: f32, y: f32, nf: f32, seed: u32) -> (u32, f32, f
             let rows = p.courses.round().max(1.0);
             let ch = nf / rows;
             let row = (y / ch).floor();
-            let ri = row as i32;
+            // Wrap the course so samples past the tile edge use the same layout as inside.
+            let ri = (row as i32).rem_euclid(rows as i32);
             let fy = y - row * ch;
             // Stones per course: whole number so the course wraps.
             let per = (nf / (ch * p.aspect)).round().max(1.0);

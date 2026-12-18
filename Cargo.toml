@@ -3,6 +3,7 @@ name = "matsynth"
 description = "Matsynth: photoreal PBR materials grown by simulating how they form (bark, forest floor, rock, mud), A/B-judged against photo scans"
 version = "0.1.0"
 edition = "2024"
+default-run = "matsynth"
 rust-version = "1.95"
 license = "MPL-2.0"
 repository = "https://github.com/xirtus/Matsynth"
@@ -17,6 +18,10 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 [[bin]]
 name = "matsynth"
 path = "src/bin/matsynth.rs"
+
+[[bin]]
+name = "matsynth_object"
+path = "src/bin/matsynth_object.rs"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

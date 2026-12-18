@@ -260,11 +260,12 @@ impl Preset {
         let fin = &mut self.finish;
         let mut k = match &mut self.engine {
             Engine::Bark(p) => scalars!(p;
-                crit_width [40.0, 600.0], wander [0.0, 0.4], mean_len [100.0, 2500.0],
+                crit_width [40.0, 600.0], wander [0.0, 0.4], mean_len [100.0, 2500.0], lean [0.05, 2.0], tip [0.05, 0.5],
                 open_max [4.0, 80.0], depth_max [0.001, 0.03], crown [0.0, 0.0005],
                 flake_density [0.0, 8.0], flake_len [15.0, 250.0], flake_wid [4.0, 60.0],
                 flake_lift [0.0, 0.008], scale_wid [8.0, 90.0], scale_len [20.0, 400.0],
-                scale_lift [0.0, 0.015], bulge [0.0, 0.015], fibre [0.0, 0.003]),
+                scale_lift [0.0, 0.015], shards [0.0, 8.0], shard_len [15.0, 300.0], shard_wid [4.0, 80.0], shard_lift [0.0, 0.012], ridge [0.0, 0.02],
+                bulge [0.0, 0.015], fibre [0.0, 0.003]),
             Engine::Masonry(p) => scalars!(p;
                 courses [1.0, 60.0], aspect [0.4, 6.0], irregular [0.0, 1.0], joint_w [0.5, 20.0],
                 joint_d [0.0, 0.05], round_r [1.0, 60.0], dome [0.0, 0.05], tilt [0.0, 0.03],
@@ -554,7 +555,11 @@ impl Preset {
 /// Starting points the fitter tries for each engine.
 pub fn templates(engine: &str) -> Vec<Preset> {
     match engine {
-        "bark" => vec![Preset::new("bark", "", Engine::Bark(BarkParams::default()))],
+        "bark" => vec![
+            Preset::new("bark", "", Engine::Bark(BarkParams::default())),
+            // Shingled bark: lens-shaped shards along a leaning grain instead of round flakes.
+            Preset::new("shingle", "", Engine::Bark(BarkParams { shards: 4.0, shard_len: 80.0, shard_wid: 16.0, shard_lift: 0.0025, flake_density: 0.0, scale_lift: 0.001, lean: 1.0, tip: 0.35, crit_width: 260.0, depth_max: 0.004, ..BarkParams::default() })),
+        ],
         "rock" => vec![Preset::new("rock", "", Engine::Rock(rock::rock_face(7)))],
         "masonry" => vec![
             Preset::new("ashlar", "", Engine::Masonry(masonry::ashlar(7))),

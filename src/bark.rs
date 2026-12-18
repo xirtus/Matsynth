@@ -35,6 +35,10 @@ pub struct BarkParams {
     pub wander: f32,
     /// Mean split length in texels.
     pub mean_len: f32,
+    /// How far the wood grain (and so every split) leans and waves off the trunk axis.
+    pub lean: f32,
+    /// Share of a free split's length over which it tapers shut (lens-shaped fissures ~0.4).
+    pub tip: f32,
     /// Half-width of the oldest furrows in texels.
     pub open_max: f32,
     /// Depth of the oldest furrows in metres.
@@ -55,6 +59,19 @@ pub struct BarkParams {
     pub scale_len: f32,
     /// Scale lift (metres).
     pub scale_lift: f32,
+    /// Shingle shards per 1000 texels of plate: lens-shaped pieces of outer bark that lie
+    /// along the grain, pointed at both ends, attached at the top and lifted at the free
+    /// lower end, overlapping like roof tiles (willow, poplar, old oak). 0 = none.
+    pub shards: f32,
+    /// Shard length (texels).
+    pub shard_len: f32,
+    /// Shard width (texels).
+    pub shard_wid: f32,
+    /// Lift of a shard's free end (metres).
+    pub shard_lift: f32,
+    /// Long ridges along the grain between shallow furrows (metres): the low-frequency relief
+    /// that groups shards into rows.
+    pub ridge: f32,
     /// Broad bulges of the bark surface (metres).
     pub bulge: f32,
     /// Fibre relief (metres).
@@ -80,6 +97,8 @@ impl Default for BarkParams {
             follow: 0.0,
             wander: 0.09,
             mean_len: 520.0,
+            lean: 0.45,
+            tip: 0.18,
             open_max: 26.0,
             depth_max: 0.006,
             crown: 0.000_08,
@@ -90,6 +109,11 @@ impl Default for BarkParams {
             scale_wid: 26.0,
             scale_len: 95.0,
             scale_lift: 0.0045,
+            shards: 0.0,
+            shard_len: 90.0,
+            shard_wid: 18.0,
+            shard_lift: 0.003,
+            ridge: 0.0,
             bulge: 0.003,
             fibre: 0.0006,
             col_face: [0.075, 0.052, 0.036],
@@ -149,7 +173,7 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
     let tough = Field::from_fn(n, |x, y| 1.0 + 0.35 * fbm(x as f32 / nf, y as f32 / nf, 6, 4, 0.7, seed32 ^ 0xA1));
     let crit = p.crit_width * scale;
     // Wood fibres wave gently; every split follows the fibres, so neighbours run parallel.
-    let grain_slope = Field::from_fn(n, |x, y| 0.45 * fbm(x as f32 / nf, y as f32 / nf, 4, 3, 0.5, seed32 ^ 0x6A));
+    let grain_slope = Field::from_fn(n, |x, y| p.lean * fbm(x as f32 / nf, y as f32 / nf, 4, 3, 0.5, seed32 ^ 0x6A));
     let wander = p.wander * scale.sqrt();
     let years = p.years.max(1);
     for year in 0..years {
@@ -227,7 +251,7 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
             }
             // Free tips taper; joined ends stay open.
             let m = path.len();
-            let tl = (0.18 * m as f32).max(6.0);
+            let tl = (p.tip * m as f32).max(6.0);
             for (k, &(ry, x)) in path.iter().enumerate() {
                 let from_start = k as f32;
                 let from_end = (m - 1 - k) as f32;
@@ -318,8 +342,13 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
     // Fibres along the trunk.
     let fib = Field::from_fn(n, |x, y| fbm_aniso(x as f32 / nf, y as f32 / nf, 96, 6, 3, 0.6, seed32 ^ 0xF1));
     let wob = Field::from_fn(n, |x, y| fbm(x as f32 / nf, y as f32 / nf, 4, 4, 0.8, seed32 ^ 0x77));
+    // Ridges: noise stretched along the trunk, folded so crests are rounded and furrows sharp.
+    let rid = Field::from_fn(n, |x, y| {
+        let r = fbm_aniso(x as f32 / nf, y as f32 / nf, 16, 2, 4, 0.55, seed32 ^ 0x2D);
+        1.0 - 2.0 * r.abs()
+    });
     for i in 0..n * n {
-        h[i] += p.fibre * fib.d[i] * (1.0 - 0.7 * furrow[i]) + p.bulge * wob.d[i];
+        h[i] += p.fibre * fib.d[i] * (1.0 - 0.7 * furrow[i]) + p.bulge * wob.d[i] + p.ridge * rid.d[i];
     }
 
     // Flakes: peel along the grain and overlap like shingles (z-buffer).
@@ -371,6 +400,62 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
             }
         }
     }
+    // Shards: lens-shaped shingles along the (leaning) grain. Each is pointed at both ends,
+    // widest a little below its middle, attached at the top and lifted toward its free lower
+    // end, and tilted across so one long edge stands proud. Later shards tuck under or lie
+    // over earlier ones by height (z-buffer), which is what makes the shingled overlap.
+    if p.shards > 0.0 {
+        let area_plate = furrow.iter().filter(|&&f| f < 0.5).count() as f32;
+        let count = (p.shards * area_plate / 1000.0) as usize;
+        let sl = p.shard_len * scale;
+        let sw = p.shard_wid * scale;
+        for _ in 0..count {
+            let cx = rng.f() * nf;
+            let cy = rng.f() * nf;
+            let ci = (cy as usize % n) * n + (cx as usize % n);
+            if furrow[ci] > 0.6 {
+                continue;
+            }
+            let len = sl * rng.range(0.5, 1.6);
+            let wid = (sw * rng.range(0.6, 1.4)).min(len * 0.6);
+            // Shards follow the grain, which leans and waves; split along it.
+            let ang = grain_slope.at(cx as i32, cy as i32).atan() + 0.06 * rng.normal();
+            let (sa, ca) = ang.sin_cos();
+            let lift = p.shard_lift * rng.range(0.4, 1.4);
+            let tilt = rng.range(-1.0, 1.0);
+            let t0 = rng.range(-0.5, 0.5);
+            let base = h[ci] - 0.3 * lift;
+            let rx = (wid * 0.6 + len * 0.5 * sa.abs()) as i32 + 2;
+            let ry = (len * 0.55) as i32 + 2;
+            for dy in -ry..=ry {
+                for dx in -rx..=rx {
+                    let lx = dx as f32 * ca - dy as f32 * sa;
+                    let ly = dx as f32 * sa + dy as f32 * ca;
+                    let v = ly / len + 0.5; // 0 attached top .. 1 free bottom
+                    if !(0.0..=1.0).contains(&v) {
+                        continue;
+                    }
+                    // Lens: pointed at both ends, widest at v ~ 0.6.
+                    let vv = v.powf(1.25);
+                    let half = 0.5 * wid * (std::f32::consts::PI * vv).sin().powf(0.85);
+                    if lx.abs() > half {
+                        continue;
+                    }
+                    let a = lx / half.max(1e-3);
+                    let across = 1.0 - a * a;
+                    let z = base + lift * (v.powf(1.3) * across.powf(0.25) + 0.7 * tilt * a * v.sqrt());
+                    let px = (cx as i32 + dx).rem_euclid(n as i32) as usize;
+                    let py = (cy as i32 + dy).rem_euclid(n as i32) as usize;
+                    let k = py * n + px;
+                    if z > h[k] && furrow[k] < 0.8 {
+                        h[k] = z;
+                        edge[k] = edge[k].max(0.5 * v.powi(4) * (1.0 - across).max(0.3));
+                        tone[k] = t0;
+                    }
+                }
+            }
+        }
+    }
     // Strips: between the furrows the outer bark is a mat of fibre strips that tore loose at
     // random lengths. Each torn piece curls up at its lower end (a lit lip and a shadow below
     // it); the seams between strips are thin dark crevices.
@@ -398,10 +483,12 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
                     let t = v * segs + hsh(2) + slant * (across - 0.5) * lane_w / nf * segs * 4.0 + 0.35 * fbm(u, v, 32, 3, 0.6, seed32 ^ 0x52);
                     let seg = t.floor();
                     let fr = t - seg;
-                    let r = crate::rng::hashf(li, seg as i32, seed32 ^ 0x5E6);
+                    // Wrap the segment index so the strips repeat across the tile's top edge.
+                    let si = (seg as i32).rem_euclid(segs as i32);
+                    let r = crate::rng::hashf(li, si, seed32 ^ 0x5E6);
                     let lift = p.scale_lift * (0.3 + 1.2 * r);
                     let edge = (across.min(1.0 - across) * lane_w).min(99.0);
-                    let open = crate::rng::hashf(li, (v * 9.0) as i32 + (seg as i32) * 31, seed32 ^ 0x5EA);
+                    let open = crate::rng::hashf(li, si * 31 + (fr * 3.0) as i32, seed32 ^ 0x5EA);
                     let seam = (1.0 - smooth(0.0, (0.5 + 1.8 * open) * scale, edge)) * smooth(0.35, 0.6, open);
                     let ht = lift * fr.powf(2.2) + 0.6 * p.scale_lift * r - p.scale_lift * 0.9 * seam;
                     *o = (ht, seam, fr.powf(6.0) * (0.5 + r));
@@ -438,7 +525,8 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
         let mut c = lerp3(p.col_face, p.col_furrow, smooth(0.35, 0.95, f));
         c = lerp3(c, p.col_inner, (young[i] * 1.6).clamp(0.0, 1.0) * smooth(0.1, 0.6, f));
         c = lerp3(c, p.col_edge, 0.2 * edge[i].clamp(0.0, 1.0));
-        let cv = (cav.d[i] / (0.15 * p.depth_max)).clamp(-1.0, 1.0);
+        // Crevices darken fully; crests lighten only a little (no pale blobs on lifted ends).
+        let cv = (cav.d[i] / (0.15 * p.depth_max)).clamp(-1.0, if p.shards > 0.0 { 0.3 } else { 1.0 });
         let m = (1.0 + 0.28 * mottle.d[i] + 0.25 * tone[i] + 0.35 * cv).max(0.15) * (0.35 + 0.65 * ao.d[i]);
         albedo[i] = [c[0] * m, c[1] * m, c[2] * m * (1.0 - 0.05 * mottle.d[i])];
         rough.d[i] = (0.80 + 0.12 * f - 0.06 * edge[i] + 0.04 * mottle.d[i]).clamp(0.0, 1.0);
