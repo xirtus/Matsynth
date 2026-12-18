@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Matsynth: materials grown from math</title>
-<meta name="claude:search" content="A technical report on Matsynth, a Rust material synthesizer in the Foreplay engine that grows bark, forest floor, rock and mud textures by simulating how they form, and compares each against a Poly Haven photo scan. It shows side-by-side scan versus synth images, score tables, the method step by step, and how to run and extend it. Also called procedural PBR materials, physically modelled textures, or a PMS for textures.">
+<meta name="claude:search" content="A technical report on Matsynth, a Rust material synthesizer for the Foreplay engine that grows bark, forest floor, rock, mud and masonry textures by simulating how they form, and fits presets automatically to Poly Haven photo scans. It shows scan versus synth images, how crack widths are measured from the scans, score tables, the method step by step, and how to run and extend it. Also called procedural PBR materials, physically modelled textures, or a PMS for textures.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap" rel="stylesheet">
 <style>
@@ -61,17 +61,107 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <body>
 <main>
 <header>
-<h1>Four photo scans replaced by 92 KB of Rust that grows them</h1>
-<p class="lead">Matsynth fakes Poly Haven scans the way PMS fakes instruments: it simulates how bark, forest floor, rock and mud form, bakes the same albedo, normal, roughness and height maps a scan ships, and is judged A/B against the scan. Round 1 holds up at forest viewing distance; up close, bark and grass still read as synthetic.</p>
+<h1>Photo scans replaced by Rust that grows them, now lighting whole objects without ray tracing</h1>
+<p class="lead">Matsynth fakes Poly Haven scans the way PMS fakes instruments: it simulates how bark, forest floor, rock and mud form, bakes the same albedo, normal, roughness and height maps a scan ships, and is judged A/B against the scan. Round 1 held up at forest distance. Round 2 measures each scan's cracks and stone sizes from its height map so lines come out as thin as the real ones, fits presets automatically to 92 Poly Haven scans, and adds a masonry engine for walls, cobbles, plaster and wet asphalt.</p>
 </header>
-<nav class="scroll" aria-label="Sections"><a href="#bench">Benchmark</a><a href="#idea">The method</a><a href="#materials">Materials</a><a href="#judge">The judge</a><a href="#run">Run it</a><a href="#extend">Add a material</a><a href="#next">What is left</a></nav>
+<nav class="scroll" aria-label="Sections"><a href="#rays">Light without rays</a><a href="#lines">Accurate lines</a><a href="#fitter">Preset fitter</a><a href="#pbr">PBR and depth</a><a href="#bench">Benchmark</a><a href="#idea">The method</a><a href="#materials">Materials</a><a href="#judge">The judge</a><a href="#run">Run it</a><a href="#extend">Add a material</a><a href="#next">What is left</a></nav>
 
 <div class="figs">
-<div class="fig"><b>11.0 MB</b><span>the four 1k scans (diff, normal, rough JPEGs)</span></div>
-<div class="fig"><b class="acc">92 KB</b><span>all Matsynth source + fitted curves, any resolution</span></div>
-<div class="fig"><b>2.8 s</b><span>to grow all four at 1024² on 4 CPU cores</span></div>
-<div class="fig"><b>2.1&ndash;3.6 dB</b><span>brightness-spectrum distance to the scans</span></div>
+<div class="fig"><b>92</b><span>presets fitted automatically to Poly Haven scans (bark, rock, ground)</span></div>
+<div class="fig"><b class="acc">3.3 px</b><span>bark crack width after round 2; the scan has 3.4 px (round 1: 5.5 px)</span></div>
+<div class="fig"><b>~1 KB</b><span>per preset, against ~3 MB for the same scan's three 1k maps</span></div>
+<div class="fig"><b>4</b><span>engines: bark, ground, rock, and new masonry</span></div>
 </div>
+
+<section id="rays">
+<h2>Light without rays: bake what a path tracer would compute, keep the sun moving</h2>
+<p>Old games baked lightmaps: one sun, frozen forever. Matsynth bakes the <em>reasons</em> for light instead, per texel of a whole object, so a cheap shader can relight it under any sun, sky or weather. Tested on a 20k-triangle boulder and a 49k-triangle buttressed trunk against our own CPU path tracer (512 samples per pixel).</p>
+<table class="stack"><thead><tr><th>Baked per texel</th><th>What it replaces</th></tr></thead><tbody>
+<tr><td>Sky visibility + bent normal</td><td>Ambient occlusion and the direction skylight really arrives from, measured with our own BVH over the object and the ground under it.</td></tr>
+<tr><td>Sun-time map (4 hour angles per season, 20 bytes)</td><td>Shadow maps. The sun only moves along its path, so for each texel the bake stores when the sun comes out, is hidden, reappears and sets. Cast and contact shadows then move through the day with one texture read and a compare.</td></tr>
+<tr><td>Thickness, curvature, bounce</td><td>Subsurface hints, edge wear, first-bounce light from the ground.</td></tr>
+<tr><td>Weathering run as processes</td><td>Hand-painted masks. 30 years of rain, runoff, sun drying, dust, moss growth and edge wear simulated on the mesh: moss on damp shaded faces, dirt in hollows, worn bright edges.</td></tr>
+</tbody></table>
+<div class="figs">
+<div class="fig"><b class="acc">0.057</b><span>boulder: baked shading's error vs the path tracer (relative luminance RMSE); plain shading 0.273</span></div>
+<div class="fig"><b class="acc">0.048</b><span>trunk: baked 0.048 vs plain 0.321</span></div>
+<div class="fig"><b>~0.1 s</b><span>CPU render with the bake, vs ~60 s for the path tracer (bake itself ~56 s on CPU, once)</span></div>
+<div class="fig"><b>0</b><span>shadow passes and rays at runtime for static objects</span></div>
+</div>
+<figure class="sheet" style="margin:14px 0"><img src="bake_boulder.jpg" alt="Boulder: plain shading, baked, path traced" loading="lazy"><figcaption>Boulder: (a) plain material with no occlusion, (b) Matsynth bake, (c) path tracer.</figcaption></figure>
+<figure class="sheet" style="margin:14px 0"><img src="bake_trunk.jpg" alt="Trunk: plain shading, baked, path traced" loading="lazy"><figcaption>Trunk with root flare and buttresses, same three renders.</figcaption></figure>
+<figure class="sheet" style="margin:14px 0"><img src="bake_sweep.jpg" alt="Boulder lit through a day from the sun-time map" loading="lazy"><figcaption>One bake, sun swept through a day: shadows come from the sun-time map, no shadow map.</figcaption></figure>
+<h3>Relief: real depth inside the surface</h3>
+<p>Flora now marches the true Matsynth height (parallax occlusion, 6 to 24 steps plus a binary search) with a self-shadow toward the sun, out to 7 m. Bark plates get depth and hide each other; ground and rock are subtler because their relief is a few centimetres over a 2 m tile. Cost on llvmpipe was within run-to-run noise; a real number needs GPU timestamps.</p>
+<div class="bench">
+<figure><img src="relief_bark.jpg" alt="Bark close-up, flat vs relief" loading="lazy"><figcaption>Bark close-up: flat (left) and with relief (right).</figcaption></figure>
+<figure><img src="relief_rock.jpg" alt="Rock face, flat vs relief" loading="lazy"><figcaption>Rock face from 2 m: flat and with relief.</figcaption></figure>
+</div>
+<h3>Events: ground that remembers</h3>
+<p><code>matsynth::events</code> turns a grown ground into a living one. The game sends what happened and Matsynth changes the soil physically, then rebakes only the touched 32-texel tiles. A tyre sinks by Bekker's law and pushes the rut's exact volume into berms; sliding smears and throws clods. Boots compact dry soil and push wet soil into rims. Rain soaks in, runs downhill and pools in ruts. Over hours puddles evaporate, mud dries lighter, steep rut walls slump and grass stands back up.</p>
+<table class="stack"><thead><tr><th>Event (1024², 3 m patch)</th><th>Apply</th><th>Rebake</th></tr></thead><tbody>
+<tr><td>Tyre pass across the tile</td><td>20 to 32 ms</td><td>3 to 11 ms (about 20% of the tile)</td></tr>
+<tr><td>Footstep</td><td>0.6 ms</td><td>1 ms</td></tr>
+<tr><td>Splash</td><td>5 ms</td><td>3 ms</td></tr>
+<tr><td>Rain, 6 mm</td><td>777 ms</td><td>11 ms (whole tile)</td></tr>
+</tbody></table>
+<figure class="sheet" style="margin:14px 0"><img src="events_sheet.jpg" alt="Ground through car, walker, splash, rain and drying" loading="lazy"><figcaption>park_dirt: fresh, car slide, walker, splash, rain, 3 h and 24 h later, and a close-up.</figcaption></figure>
+<h3>Moonshots next</h3>
+<ol>
+<li><b>Sun-time shadows replace shadow maps for the static world</b>, with a cheap shadow map left only for moving things. Biggest win on weak GPUs.</li>
+<li><b>Relightable lighting in the texels</b>: storms, sunsets and seasons relight correctly because visibility is stored, not finished light.</li>
+<li><b>Gaussian causal fields as the event stream</b>: every tyre, boot, explosion and rain shower in the game changes the surface and stays changed.</li>
+<li><b>Detail that never tiles and is never stored</b>: grow near the camera on the GPU, seeded by world position.</li>
+<li><b>Gaussian micro-geometry</b> for true silhouettes of bark and moss edges, which parallax can't give.</li>
+<li><b>Aging as a slider</b>: one preset rendered new or 50 years old; wet sheen from the simulated water film.</li>
+<li><b>The path tracer as judge</b>: each object refits its own constants until it matches, as presets already match scans.</li>
+</ol>
+<p class="note">Gaps today: shadows smear between baked seasons (more rows or a one-day bake fix it); a sun off its path falls back to a poor cone estimate; no specular yet; the bake runs on the CPU (GPU port next); event constants are textbook values, not fitted to photos.</p>
+</section>
+
+<section id="lines">
+<h2>Accurate lines: measure the cracks, don't guess them</h2>
+<p>In round 1 the cracks were too thick. The cause was in the method: the fitter judged materials at 256 px, where a 3 px crack disappears. So it could not see crack width at all, and the rock engine drew joints as narrow, deep slots with rounded trenches beside them. Under a low sun a slot reads as an ink line. Round 2 fixes both.</p>
+<div class="steps">
+<div class="step"><b>1. Measure on the scan's height</b>Poly Haven ships a displacement map. A crack texel lies deeper below its 10 px surroundings than 1.2 times the typical relief. Width is twice the mean distance to the crack's edge (chamfer distance transform).</div>
+<div class="step"><b>2. Same measure on the synth</b>Grow at full size (1k), measure the height the same way.</div>
+<div class="step"><b>3. Scale the width knobs</b>Bark furrow opening, rock joint apertures, rounding and damp band, masonry joint width: scale by scan/synth width until within 8%.</div>
+<div class="step"><b>4. Hold them still</b>The shape search at 256 px then leaves the width knobs alone, so it cannot widen cracks to please the spectrum.</div>
+<div class="step"><b>5. Check again</b>After the search the width is measured once more and corrected.</div>
+</div>
+<p>Direction and spacing are measured too. Rock joint directions come from the scan's own edge directions (a histogram of high-passed gradient angles: the strongest peaks become the joint sets). Masonry stone size comes from how often the joints cross a row and a column of the scan's height map, after smoothing away the stones' own pits.</p>
+<p>The rock engine itself changed. Joints are V-shaped, opening to the surface, with half the old aperture. Blocks step against each other so a joint shows a lit edge on one side and a short shadow on the other, the way fractured rock looks. The damp band beside joints is half as dark.</p>
+<div class="bench">
+<figure><img src="rock_before.jpg" alt="Rock face with wide dark trench joints, scan left"><figcaption>Before: rock_face_04 scan (left) and the old rock_face, deep trenches that read as black lines.</figcaption></figure>
+<figure><img src="rock_after.jpg" alt="Rock face with thin stepped joints, scan left"><figcaption>After: thin V joints with a stepped block edge, tone refitted.</figcaption></figure>
+</div>
+<figure class="sheet" style="margin:14px 0"><img src="bark_cracks.jpg" alt="bark_brown_02 scan and fitted synth" loading="lazy"><figcaption>bark_brown_02, fitted automatically. Cracks measured at 3.4 px in the scan; the synth's went from 5.5 px to 3.3 px. The flake pattern is still more regular than real bark.</figcaption></figure>
+</section>
+
+<section id="fitter">
+<h2>The preset fitter: a scan in, a 1 KB preset out</h2>
+<p>A preset is a small text file: which engine grows it, its shape numbers, a patina layer (broad stains, moss tint, fine grit) and the fitted tone curves. <code>matsynth fit</code> makes one from any Poly Haven scan in about 10 to 90 seconds, the way you'd tune a synth patch to a recording:</p>
+<table class="stack"><thead><tr><th>Step</th><th>What it does</th></tr></thead><tbody>
+<tr><td>Palette</td><td>k-means finds the scan's five main colours. Each engine colour moves by the ratio between the scan cluster and the synth cluster it feeds. Rock chips and bark flake edges are tied to the stone or plate colour so they never turn chalk-white.</td></tr>
+<tr><td>Template</td><td>Every starting preset of the engine is grown once and the closest wins. Ground has six templates (litter, mud, gravel, grass, sand, leaves) and masonry has five (ashlar, setts, cobble, plastered, asphalt).</td></tr>
+<tr><td>Measured structure</td><td>Joint directions, crack width and stone spacing, measured as described above.</td></tr>
+<tr><td>Shape search</td><td>A coordinate search over the remaining shape numbers at 256 px. Each step is judged by the A/B distance after a tone fit: brightness spectrum + slope spectrum + tilt, plus grain for bark.</td></tr>
+<tr><td>Tone</td><td>Brightness, white balance and roughness curves fitted at full size.</td></tr>
+</tbody></table>
+<p>Tile size comes from Poly Haven's metadata (real width in metres), so every preset has the right scale. The 92 presets are compiled into the crate (<code>matsynth::presets::get("pine_bark")</code>). The <a href="https://claude.ai/artifact/33gmGztixaGqLFwGW6oRTP">preset gallery</a> (in the online report) shows each scan beside its synth with its scores, and says where the engines still fall short.</p>
+<figure class="sheet" style="margin:14px 0"><img src="masonry_setts.jpg" alt="cobblestone_square scan and masonry synth" loading="lazy"><figcaption>New masonry engine, setts template fitted to cobblestone_square: stone size measured from the scan's joints (96 x 102 px).</figcaption></figure>
+</section>
+
+<section id="pbr">
+<h2>PBR and beyond: depth the scans can't give</h2>
+<p>Matsynth bakes the standard metal-rough PBR set: linear albedo (written as sRGB), an OpenGL tangent-space normal map, roughness, and height in real metres. That's a drop-in for any engine. But a scan is a flat photo of one square, while Matsynth knows every crack, plate and pebble and the process that made it. That allows four things scans can't do, in this order:</p>
+<table class="stack"><thead><tr><th>Next</th><th>What it gives</th></tr></thead><tbody>
+<tr><td>Grow on the object</td><td>Read the mesh's curvature, crevices, up direction and water flow, and feed them into the process. Bark splits wider where the trunk is thicker, rock joints wrap around a boulder's edges, moss grows on damp north faces, dirt fills hollows, and corners wear smooth. Nothing tiles.</td></tr>
+<tr><td>Parallax depth</td><td>Our true height drives parallax occlusion with self-shadowing, so cracks look deep and plates cast shadows as the sun moves. Up close it becomes real micro-geometry (meshlets).</td></tr>
+<tr><td>Detail on demand</td><td>Grow higher resolution near the camera on the GPU, with no texture memory spent on far surfaces.</td></tr>
+<tr><td>Events from the causal fields</td><td>Tyre slides, footsteps and splashes from Foreplay's Gaussian causal fields regrow the patch they touched: ruts, footprints, splashed mud, flattened grass that recovers. Matsynth (MPL) offers "events in, regrown patch out"; the game connects it to the GPL causal-field code.</td></tr>
+</tbody></table>
+</section>
 
 <section id="bench">
 <h2>In the forest, scans and synth are hard to tell apart</h2>
@@ -127,32 +217,36 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 
 <section id="run">
 <h2>Run it</h2>
-<p>Crate <code>crates/foreplay-matsynth</code> (MPL-2.0, no dependencies besides <code>image</code>), branch <code>claude/project-thread-s5pkwy</code> on xirtus/Foreplay.</p>
-<pre><button class="copy" type="button">Copy</button><code># grow all four, written with Poly Haven names (bark_willow_diff_1k.png ...)
-cargo run --release -p foreplay-matsynth -- gen --out out/ --size 2048
+<p>Repo <a href="https://github.com/xirtus/Matsynth">github.com/xirtus/Matsynth</a> (MPL-2.0, depends only on <code>image</code>). Foreplay's Flora pins it by commit; the engine plugin card is <code>plugins/matsynth.fplugin</code>.</p>
+<pre><button class="copy" type="button">Copy</button><code># every shipped preset with its scores
+cargo run --release -- list
+# grow one, written with Poly Haven names (pine_bark_diff_1k.png ...)
+cargo run --release -- preset pine_bark --size 2048 --out out/
 
-# A/B against scans in DIR (needs &lt;scan&gt;_{diff,nor_gl,rough}_1k.jpg), sheets + ab.md
-cargo run --release -p foreplay-matsynth -- ab --refs DIR --out ab/
-# ...and refit the tone curves into crates/foreplay-matsynth/fits/
-cargo run --release -p foreplay-matsynth -- ab --refs DIR --out ab/ --fit
+# fit a new preset to a scan; needs &lt;scan&gt;_{diff,nor_gl,rough,disp}_1k.jpg in DIR
+cargo run --release -- fit --refs DIR --scan rock_wall_08 --engine rock --size-m 2.0 --out ab/
+#   engines: bark | rock | ground | masonry; --size-m = the scan's width in metres (Poly Haven /info)
 
-# Flora with grown materials instead of scans
+# the four hand-made materials Flora uses, A/B and tone refit
+cargo run --release -- ab --refs DIR --out ab/ --fit
+
+# Flora with grown materials instead of scans (in Foreplay)
 FLORA_MATERIALS=matsynth cargo run --release -p foreplay-flora --bin flora_forest -- --capture shots --views floor,glade --msaa 1</code></pre>
-<p>From Rust: <code>foreplay_matsynth::grow("bark", 1024, seed)</code> returns a <code>Material</code>; <code>flora_layers(n, seed)</code> returns Flora's four RGBA layer pairs.</p>
+<p>From Rust: <code>matsynth::presets::get("rock_wall_08").unwrap().grow(1024)</code> returns a <code>Material</code> (albedo, height, roughness; <code>.normals()</code>, <code>.write(dir, stem)</code>). <code>matsynth::flora_layers(n, seed)</code> returns Flora's four RGBA layer pairs.</p>
 </section>
 
 <section id="extend">
 <h2>Add a material or improve one</h2>
-<p>This is the loop any agent can repeat. Keep each step in the sim; a change that only paints the output is not allowed.</p>
+<p>This is the loop any agent can repeat. Every step stays in the simulation; a change that only paints the output is not allowed.</p>
 <table class="stack">
 <thead><tr><th>Step</th><th>Do this</th></tr></thead>
 <tbody>
-<tr><td>Pick a reference</td><td>A CC0 Poly Haven scan of the surface (1k diff, nor_gl, rough). Add an <code>Entry</code> to <code>MATERIALS</code> in <code>lib.rs</code>.</td></tr>
-<tr><td>Name the process</td><td>Write in the module doc what physically forms the surface and which parts of the look each step explains.</td></tr>
-<tr><td>Reuse an engine</td><td>Deposition (<code>ground.rs</code>: pieces stamped with a z-buffer, aging colours), fracture (<code>rock.rs</code>: joint tracing, blocks, weathering), growth splitting (<code>bark.rs</code>). New process, new module.</td></tr>
-<tr><td>Measure colours</td><td>k-means of the scan's albedo (6 clusters) gives each component's reflectance.</td></tr>
-<tr><td>Iterate</td><td>Run <code>ab --fit</code>, look at the lit row first, then the bands that disagree. Fix the biggest visible gap, rerun. About 1 s per run.</td></tr>
-<tr><td>Ship</td><td>Commit the preset and <code>fits/&lt;name&gt;.calib</code>; paste the new <code>ab.md</code> rows in the PR.</td></tr>
+<tr><td>Pick a reference</td><td>A CC0 Poly Haven scan with its 1k diff, nor_gl, rough and <b>disp</b> (the height map is needed to measure cracks and spacing). Never commit scans.</td></tr>
+<tr><td>Try the fitter first</td><td><code>matsynth fit</code> with the closest engine. If the lit side-by-side looks right, ship the preset.</td></tr>
+<tr><td>Name the process</td><td>If it doesn't look right, write down what physically forms the surface and which part of the look each step explains. Change or add an engine: deposition (<code>ground.rs</code>), fracture (<code>rock.rs</code>), growth splitting (<code>bark.rs</code>), laying and wear (<code>masonry.rs</code>).</td></tr>
+<tr><td>Measure, don't search, what the spectrum can't see</td><td>Line widths, directions and spacings are measured on the scan's height map at full size and matched before the search; add the knobs to <code>WIDTH_KNOBS</code> in <code>fit.rs</code>. Searching them at 256 px gives thick lines.</td></tr>
+<tr><td>Judge</td><td>Look at the lit row first, then the numbers. Lines must read as thin cracks with lit rims, not ink. Crack width within 10% of the scan.</td></tr>
+<tr><td>Ship</td><td>Commit the engine change and the refitted presets, paste scores and a side-by-side in the PR, update this report and post on Foreplay issue 6.</td></tr>
 </tbody></table>
 </section>
 
@@ -160,12 +254,12 @@ FLORA_MATERIALS=matsynth cargo run --release -p foreplay-flora --bin flora_fores
 <h2>What is left for round 2</h2>
 <div class="bars" id="gaps"></div>
 <ul>
-<li><b>Bark scales.</b> The willow scan's surface is torn, overlapping scales with deep shadow gaps. The sim's strips read as cleaner, more regular and plank-like. Next: let strips tear with ragged ends, overlap, and curl.</li>
-<li><b>Grass and litter.</b> Blades are too short and pale and the leaf fragments merge with straw. Next: longer, thinner, more saturated blades, and distinct leaf species.</li>
-<li><b>Rock joints.</b> Joints read as dark painted lines; the scan's are thin cracks with lighter rims. Next: open joints by erosion of the rims, not by a dark fill.</li>
-<li><b>Automatic structure fitting.</b> Today only tone is fitted. Next: a small search over each sim's 5 to 10 shape parameters that minimizes the band distances, the PMS-style fit Andreas suggested.</li>
-<li><b>Threadline benchmark.</b> Render the BMX scene with scans and with Matsynth on the Mac.</li>
-<li><b>GPU bake.</b> Port the sims to compute shaders so terrain tiles can be grown on demand at any resolution.</li>
+<li><b>Grow on the object and parallax depth</b> in Flora on trees and boulders (see PBR and beyond).</li>
+<li><b>Bark flakes.</b> Cracks now have the right width, but flakes are still more regular and blobby than real bark. Smooth and peeling barks (plane tree, eucalyptus, cherry) need a peel engine.</li>
+<li><b>Rock blocks.</b> The search sometimes picks too few joints because the spectrum rewards less structure. Next: measure joint density on the scan, as crack width already is.</li>
+<li><b>Masonry round 2.</b> Rubble walls need rounder stones and thicker mortar; huge ashlar blocks need wider bounds.</li>
+<li><b>Shape metrics.</b> Add crack-network and plate-size measures to the judge, so a good score always looks good.</li>
+<li><b>Threadline benchmark</b> on the Mac, and a <b>GPU bake</b> so tiles grow in milliseconds.</li>
 </ul>
 </section>
 </main>
@@ -179,15 +273,15 @@ rows:[["Mean colour (sRGB)","66 53 42","66 54 44"],["Brightness spread","10.4","
 how:["Soil crumbs settle into a self-affine bed; hollows stay damp and darker.","Leaves, straw and twigs fall onto it and drape over what is there (z-buffer stamping), so later pieces lie on earlier ones.","Older pieces darken, fragment and skeletonise as they rot (age drives colour and holes).","Grass grows up through the litter in tufts whose blades arch and dry at the tips; tufts cluster where parents spread."],
 rows:[["Mean colour (sRGB)","145 135 93","141 136 92"],["Brightness spread","18.0","18.8"],["Mean tilt","22.9°","29.6°"],["Brightness spectrum distance","","3.59 dB"],["Slope spectrum distance","","5.03 dB"]]},
 {id:"rock_face",name:"Rock face, grown from joints and weathering",scan:"rock_face_04",ms:"1.5 s",
-how:["Three joint families crack the face: the oldest run long and straight, later ones start between them and stop at T-junctions.","Rock between joints becomes blocks (flood fill); each block gets its own step and tilt and a fracture surface of facets with self-affine roughness (Hurst 0.8, as measured on real fractures).","Weathering rounds block edges, wears the face into knobs, and stains it where water runs along joints.","Spalled chips and grit collect in joints and hollows, in pockets."],
-rows:[["Mean colour (sRGB)","85 71 57","85 71 57"],["Brightness spread","19.0","23.3"],["Mean tilt","14.9°","17.6°"],["Brightness spectrum distance","","2.06 dB"],["Slope spectrum distance","","2.38 dB"]]},
+how:["Three joint families crack the face: the oldest run long and straight, later ones start between them and stop at T-junctions.","Rock between joints becomes blocks (flood fill); each block gets its own step and tilt and a fracture surface of facets with self-affine roughness (Hurst 0.8, as measured on real fractures).","Weathering rounds block edges, wears the face into knobs, and stains it where water runs along joints.","Spalled chips and grit collect in joints and hollows, in pockets.","Round 2: joints are V-shaped with half the aperture, and blocks step against each other, so joints read as thin cracks with a lit edge, not black lines."],
+rows:[["Mean colour (sRGB)","85 71 57","85 71 57"],["Brightness spread","19.0","23.3"],["Mean tilt","14.9°","17.6°"],["Brightness spectrum distance","","2.18 dB (round 2)"],["Slope spectrum distance","","3.18 dB (round 2)"]]},
 {id:"mud_leaves",name:"Mud and leaves, grown by colonisation",scan:"brown_mud_leaves_01",ms:"0.45 s",
 how:["Red-brown mud bed with crumbs and small stones; damp hollows are darker and glossier.","A few dead leaves and straw rot into it.","Clover-like rosettes of three leaflets colonise in patches that spread from parent plants (clumped density), with a few grass seedlings."],
 rows:[["Mean colour (sRGB)","101 84 51","99 85 49"],["Brightness spread","24.1","24.1"],["Mean tilt","23.2°","28.7°"],["Brightness spectrum distance","","1.41 dB"],["Slope spectrum distance","","8.71 dB"]]}
 ];
 document.getElementById("mats").innerHTML=mats.map(m=>`<h3 id="m-${m.id}">${m.name}</h3><div class="mat"><figure class="sheet"><img src="ab_${m.id}.jpg" alt="${m.name}: scan left, synth right" loading="lazy"><figcaption>Left: ${m.scan} scan. Right: Matsynth, grown in ${m.ms}.</figcaption></figure><div><ul>${m.how.map(h=>`<li>${h}</li>`).join("")}</ul><table class="stack"><thead><tr><th>Measure</th><th>Scan</th><th>Synth</th></tr></thead><tbody>${m.rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`).join("");
 const gaps=[["Mud and leaves",1.41],["Rock face",2.06],["Bark",3.22],["Forest floor",3.59]];
-document.getElementById("gaps").innerHTML="<p>Brightness-spectrum distance to the scan, round 1 (lower is closer):</p>"+gaps.map(g=>`<div class="bar"><span>${g[0]}</span><i class="${g[1]>3?'acc':''}" style="width:${g[1]/4*100}%"></i><span>${g[1].toFixed(2)} dB</span></div>`).join("");
+document.getElementById("gaps").innerHTML="<p>Brightness-spectrum distance to the scan for the four hand-made materials, round 1 (lower is closer):</p>"+gaps.map(g=>`<div class="bar"><span>${g[0]}</span><i class="${g[1]>3?'acc':''}" style="width:${g[1]/4*100}%"></i><span>${g[1].toFixed(2)} dB</span></div>`).join("");
 const b=document.getElementById("flipbtn"),im=document.getElementById("flipimg"),cap=document.getElementById("flipcap"),lbl=document.getElementById("fliplbl");
 let synth=true;
 b.addEventListener("click",()=>{synth=!synth;im.src=synth?"bench_glade_synth.jpg":"bench_glade_scan.jpg";cap.textContent=synth?"Matsynth, grown at startup":"Poly Haven scans";b.textContent=synth?"Flip right image to scans":"Flip right image to Matsynth";lbl.textContent=synth?"Left: scans. Right: Matsynth.":"Both: scans.";});
