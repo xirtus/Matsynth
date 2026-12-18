@@ -122,6 +122,28 @@ The fitter (`fit.rs`) does what a person tuning a synth patch to a recording wou
 `size_m` is the scan's real width from Poly Haven's metadata, so a fitted preset has the
 right scale in metres.
 
+## Whole objects: grown and baked (experimental)
+
+`object.rs` grows a material over a whole mesh and bakes lighting-like terms into its UV
+atlas, so a cheap shader looks close to a path tracer while the sun still moves:
+
+- per texel, with our own BVH (`bvh.rs`): cosine-weighted sky visibility, bent normal, mean
+  curvature, thickness, sun exposure over the year, rain runoff along the mesh;
+- a **sun-time map**: the sun only moves along its path, so per texel and season the bake
+  stores when it comes out, is hidden and goes in; runtime shadows (cast and contact) need no
+  shadow map;
+- weathering run as processes in object space: water balance (rain, runoff, soil damp vs sun
+  drying), dirt (dust, splash, sediment vs wash), logistic moss growth, edge wear;
+- bake out albedo, object-space normal, roughness, visibility (bent normal + V), bounce,
+  sun-time and cover maps. Meshes come from OBJ files or `mesh.rs` (boulder, trunk, ground).
+
+```sh
+cargo run --release --bin matsynth_object -- --out out/ [--size 1024] [--spp 512] [--obj rock.obj]
+```
+
+It renders each scene three ways (plain tiled, baked, reference path tracer) and writes
+luminance RMSE and timings to `results_raw.md`.
+
 ## How it works
 
 1. **Name the process.** What physically made this surface? Growth strain, deposition and
