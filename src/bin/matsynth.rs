@@ -68,7 +68,11 @@ fn main() {
         let engine = get("--engine").expect("--engine bark|rock|ground");
         let size_m: f32 = get("--size-m").and_then(|s| s.parse().ok()).expect("--size-m M");
         let passes: usize = get("--passes").and_then(|s| s.parse().ok()).unwrap_or(3);
-        let starts = preset::templates(&engine);
+        let mut starts = preset::templates(&engine);
+        if let Some(tn) = get("--template") {
+            starts.retain(|p| p.name == tn);
+            assert!(!starts.is_empty(), "unknown template {tn}");
+        }
         let target = fit::Target::load(&refs, &scan, starts[0].align_grain);
         let t = std::time::Instant::now();
         let mut log = |l: &str| eprintln!("{name}: {l}");
