@@ -483,10 +483,12 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
                     let t = v * segs + hsh(2) + slant * (across - 0.5) * lane_w / nf * segs * 4.0 + 0.35 * fbm(u, v, 32, 3, 0.6, seed32 ^ 0x52);
                     let seg = t.floor();
                     let fr = t - seg;
-                    let r = crate::rng::hashf(li, seg as i32, seed32 ^ 0x5E6);
+                    // Wrap the segment index so the strips repeat across the tile's top edge.
+                    let si = (seg as i32).rem_euclid(segs as i32);
+                    let r = crate::rng::hashf(li, si, seed32 ^ 0x5E6);
                     let lift = p.scale_lift * (0.3 + 1.2 * r);
                     let edge = (across.min(1.0 - across) * lane_w).min(99.0);
-                    let open = crate::rng::hashf(li, (v * 9.0) as i32 + (seg as i32) * 31, seed32 ^ 0x5EA);
+                    let open = crate::rng::hashf(li, si * 31 + (fr * 3.0) as i32, seed32 ^ 0x5EA);
                     let seam = (1.0 - smooth(0.0, (0.5 + 1.8 * open) * scale, edge)) * smooth(0.35, 0.6, open);
                     let ht = lift * fr.powf(2.2) + 0.6 * p.scale_lift * r - p.scale_lift * 0.9 * seam;
                     *o = (ht, seam, fr.powf(6.0) * (0.5 + r));

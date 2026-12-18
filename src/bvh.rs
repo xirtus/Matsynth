@@ -218,7 +218,8 @@ impl Bvh {
     }
 
     fn walk(&self, r: &Ray, mut tmax: f32, any: bool) -> Option<Hit> {
-        if self.nodes.is_empty() {
+        // An empty mesh still has a root node with no triangles: nothing to hit.
+        if self.nodes.is_empty() || self.is_empty() {
             return None;
         }
         let inv = v3(1.0 / r.d.x, 1.0 / r.d.y, 1.0 / r.d.z);

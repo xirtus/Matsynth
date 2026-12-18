@@ -256,6 +256,10 @@ pub struct Surface {
     dirty: Vec<bool>,
     events: u64,
     clock: f64,
+    /// Seconds of wicking not yet applied (small `advance` steps add up).
+    wick_t: f32,
+    /// Seconds since standing water was last routed downhill.
+    flow_t: f32,
 }
 
 /// Thickness of a full mud coat (m).
@@ -412,6 +416,8 @@ impl Surface {
             dirty: vec![false; tiles * tiles],
             events: 0,
             clock: 0.0,
+            wick_t: 0.0,
+            flow_t: 0.0,
         }
     }
 
@@ -965,11 +971,25 @@ impl Surface {
             }
             // Capillary wicking: diffusion for `h` seconds is a Gaussian of variance 2 D h; three
             // box passes of radius r have variance r (r + 1).
-            let sigma = (2.0 * p.wick * h).sqrt() / texel;
+            // Small steps add up: time is banked until it is worth at least a 1-texel blur,
+            // and only the time a blur actually covers is spent.
+            self.wick_t += h;
+            let sigma = (2.0 * p.wick * self.wick_t).sqrt() / texel;
             let r = ((0.25 + sigma * sigma).sqrt() - 0.5).round() as usize;
-            if r >= 1 && self.st.moist.iter().any(|&m| m > 0.0) {
-                let f = Field { n: self.n, d: std::mem::take(&mut self.st.moist) }.blur(r, 3);
-                self.st.moist = f.d.into_iter().map(|m| if m < 1e-4 { 0.0 } else { m.min(1.0) }).collect();
+            if r >= 1 {
+                if self.st.moist.iter().any(|&m| m > 0.0) {
+                    let f = Field { n: self.n, d: std::mem::take(&mut self.st.moist) }.blur(r, 3);
+                    self.st.moist = f.d.into_iter().map(|m| if m < 1e-4 { 0.0 } else { m.min(1.0) }).collect();
+                }
+                let used = (3 * r * (r + 1)) as f32 * texel * texel / (2.0 * p.wick.max(1e-12)) / 3.0;
+                self.wick_t = (self.wick_t - used).max(0.0);
+            }
+            // Standing water keeps running downhill (into new ruts and prints, off slopes),
+            // routed about once a minute of game time so frame-sized steps stay cheap.
+            self.flow_t += h;
+            if self.flow_t >= 60.0 && self.st.water.iter().any(|&w| w > 0.0) {
+                self.flow_t = 0.0;
+                self.route_water(24);
             }
             if deformed {
                 self.slump(hours, texel);
