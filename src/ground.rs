@@ -89,7 +89,49 @@ struct Canvas {
     h: Vec<f32>,
     col: Vec<[f32; 3]>,
     rough: Vec<f32>,
-    cover: Vec<f32>, // 0 = soil, 1 = covered
+    top: Vec<Top>,
+}
+
+/// What lies on top of a texel once the ground has grown: bare soil or the kind of piece that
+/// landed last there. The event engine (`events.rs`) uses it to know which texels hold living
+/// plants that a tyre or a boot can flatten and which hold loose litter it can churn in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Top {
+    /// Bare soil bed.
+    Soil,
+    /// Soil crumb.
+    Crumb,
+    /// Small stone.
+    Pebble,
+    /// Stick.
+    Twig,
+    /// Needle or dry straw (already lying flat).
+    Straw,
+    /// Living grass blade.
+    Tuft,
+    /// Fallen leaf.
+    Leaf,
+    /// Living low plant (clover).
+    Rosette,
+}
+
+impl Top {
+    /// Living plant that stands up and can be pressed flat.
+    pub fn is_plant(self) -> bool {
+        matches!(self, Top::Tuft | Top::Rosette)
+    }
+}
+
+fn top_of(k: Kind) -> Top {
+    match k {
+        Kind::Crumb => Top::Crumb,
+        Kind::Pebble => Top::Pebble,
+        Kind::Twig => Top::Twig,
+        Kind::Straw => Top::Straw,
+        Kind::Tuft => Top::Tuft,
+        Kind::Leaf(_) => Top::Leaf,
+        Kind::Rosette => Top::Rosette,
+    }
 }
 
 impl Canvas {
@@ -131,6 +173,11 @@ fn decay(fresh: [f32; 3], dry: [f32; 3], age: f32) -> [f32; 3] {
 
 /// Grow a ground.
 pub fn grow(p: &GroundParams, n: usize) -> Material {
+    grow_layers(p, n).0
+}
+
+/// Grow a ground and also return what lies on top of each texel (row-major, `n * n`).
+pub fn grow_layers(p: &GroundParams, n: usize) -> (Material, Vec<Top>) {
     let nf = n as f32;
     let texel = p.size_m / nf;
     let seed32 = p.seed as u32;
@@ -147,7 +194,7 @@ pub fn grow(p: &GroundParams, n: usize) -> Material {
         h: bed.d.clone(),
         col: damp.d.iter().map(|&d| lerp3(p.soil, p.soil_damp, d)).collect(),
         rough: damp.d.iter().map(|&d| p.soil_rough - 0.25 * d).collect(),
-        cover: vec![0.0; n * n],
+        top: vec![Top::Soil; n * n],
     };
     let area = p.size_m * p.size_m;
     for (fi, f) in p.falls.iter().enumerate() {
@@ -182,8 +229,7 @@ pub fn grow(p: &GroundParams, n: usize) -> Material {
     let tmp = Material { n, size_m: p.size_m, albedo: Vec::new(), height: height.clone(), rough: Field::new(1, 0.0) };
     let ao = tmp.ao();
     let albedo = cv.col.iter().zip(&ao.d).map(|(c, a)| c.map(|v| v * (0.7 + 0.3 * a))).collect();
-    let _ = cv.cover;
-    Material { n, size_m: p.size_m, albedo, height, rough: Field { n, d: cv.rough } }
+    (Material { n, size_m: p.size_m, albedo, height, rough: Field { n, d: cv.rough } }, cv.top)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -218,7 +264,7 @@ fn stamp(cv: &mut Canvas, rng: &mut Rng, f: &Fall, cx: f32, cy: f32, len: f32, a
                         let sh = 0.85 + 0.3 * (1.0 - q);
                         cv.col[k] = col0.map(|c| c * sh);
                         cv.rough[k] = if f.kind == Kind::Pebble { 0.55 } else { 0.9 };
-                        cv.cover[k] = 1.0;
+                        cv.top[k] = top_of(f.kind);
                     }
                 }
             }
@@ -256,7 +302,7 @@ fn stamp(cv: &mut Canvas, rng: &mut Rng, f: &Fall, cx: f32, cy: f32, len: f32, a
                             let stripe = 1.0 + 0.12 * (((s as f32) * 0.9).sin());
                             cv.col[k] = col0.map(|c| c * (0.7 + 0.45 * prof) * stripe);
                             cv.rough[k] = 0.7;
-                            cv.cover[k] = 1.0;
+                            cv.top[k] = top_of(f.kind);
                         }
                     }
                 }
@@ -301,7 +347,7 @@ fn stamp(cv: &mut Canvas, rng: &mut Rng, f: &Fall, cx: f32, cy: f32, len: f32, a
                                 cv.h[k] = zz;
                                 cv.col[k] = c.map(|v| v * (0.75 + 0.35 * (1.0 - d / rr)));
                                 cv.rough[k] = 0.6;
-                                cv.cover[k] = 1.0;
+                                cv.top[k] = top_of(f.kind);
                             }
                         }
                     }
@@ -360,7 +406,7 @@ fn stamp(cv: &mut Canvas, rng: &mut Rng, f: &Fall, cx: f32, cy: f32, len: f32, a
                             let vc = 1.0 + 0.18 * vein;
                             cv.col[k] = c.map(|x| x * vc);
                             cv.rough[k] = lerp(0.45, 0.85, age);
-                            cv.cover[k] = 1.0;
+                            cv.top[k] = top_of(f.kind);
                         }
                     }
                 }

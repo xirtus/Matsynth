@@ -7,6 +7,7 @@
 //! height. A material is a seed plus a few dozen numbers instead of megabytes of images, and it
 //! bakes at any resolution. `ab` judges each one against a reference scan, PMS-style.
 pub mod bark;
+pub mod events;
 pub mod field;
 pub mod ground;
 pub mod masonry;
