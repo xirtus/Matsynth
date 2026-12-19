@@ -193,6 +193,7 @@ pub fn grow(p: &MasonryParams, n: usize) -> Material {
 /// Everything masonry knows about its stones, texel by texel: the material plus the stone
 /// each texel belongs to and how far it lies inside that stone. Exact, aligned and tiling,
 /// because the stones were laid, not segmented from pixels.
+#[derive(Debug, Clone)]
 pub struct Stack {
     /// Albedo, height, roughness.
     pub material: Material,

@@ -9,6 +9,12 @@
 //!     fit a new preset to a scan: palette, template, shape search, tone. Writes
 //!     `presets/<name>.preset` in the crate and an A/B sheet `ab_<name>.png` in DIR.
 //! `matsynth preset NAME [--size 1024] --out DIR` grow a shipped preset.
+//! `matsynth preset NAME --stack` also writes curvature, cavity, porosity (and stone ids/edge
+//!     distance for masonry).
+//! `matsynth oracle NAME [--refs DIR] --out DIR` grazing-sun renders (10 and 20 degrees), a
+//!     2x2 wrap tile and a table: height-normal agreement, baked light, seams, height levels.
+//! `matsynth relief3d NAME [--tol M] [--sun DEG] --out DIR` parallax quad vs real micro-mesh
+//!     (the same tracer, a ball, a low sun), plus mesh and meshlet stats.
 //! `matsynth list` list shipped presets with their scores.
 use matsynth::*;
 use std::path::PathBuf;
@@ -53,6 +59,15 @@ fn main() {
         }
         m.write(&out, &p.scan).expect("write maps");
         if has("--stack") {
+            // Curvature, cavity and porosity for every engine (joints soak for masonry).
+            let joint = if let preset::Engine::Masonry(mp) = &p.engine {
+                let st = matsynth::masonry::grow_stack(mp, size);
+                Some(field::Field { n: size, d: st.id.iter().map(|i| if *i == 0 { 1.0 } else { 0.0 }).collect() }.blur(1, 1))
+            } else {
+                None
+            };
+            let e = stack::extra(&m, joint.as_ref());
+            stack::write_extra(&e, &out, &p.scan).expect("write extra maps");
             // The full per-stone stack (masonry): stone ids (16-bit, 0 = joint, no
             // antialiasing) and signed edge distance (16-bit, 0.5 = on the edge, 1 cm span).
             if let preset::Engine::Masonry(mp) = &p.engine {
@@ -70,6 +85,112 @@ fn main() {
                 eprintln!("--stack: only masonry knows its stones so far");
             }
         }
+        return;
+    }
+    if cmd == "oracle" {
+        // Grazing-light, wrap and baked-light checks of a preset, and of its scan with --refs.
+        let name = args.get(2).expect("oracle PRESET");
+        let p = if name.ends_with(".preset") {
+            preset::Preset::from_text(&std::fs::read_to_string(name).expect("read preset")).expect("parse preset file")
+        } else {
+            presets::get(name).unwrap_or_else(|| panic!("unknown preset {name}"))
+        };
+        std::fs::create_dir_all(&out).expect("out dir");
+        let m = p.grow(size);
+        let nor = m.normals();
+        let cav = stack::cavity(&m);
+        let mut rows = vec![("synth".to_string(), stack::oracle(&m.albedo, &nor, &m.height, &cav, stack::levels(&m.height)))];
+        let mut shots: Vec<Vec<[f32; 3]>> = Vec::new();
+        let elevs = [10.0f32, 20.0];
+        let mut scan_shots: Vec<Vec<[f32; 3]>> = Vec::new();
+        if let Some(refs) = get("--refs") {
+            let t = fit::Target::load(&PathBuf::from(refs), &p.scan, p.align_grain);
+            if let Some(d) = &t.disp {
+                let n = t.full.n;
+                let texel = m.size_m / n as f32;
+                // Scale the scan's height so its slopes best match its own normal map.
+                let (mut sgt, mut sgg) = (0.0f64, 0.0f64);
+                for y in 0..n as i32 {
+                    for x in 0..n as i32 {
+                        let v = t.full.normal[(y as usize) * n + x as usize];
+                        let gx = ((d.at(x + 1, y) - d.at(x - 1, y)) / (2.0 * texel)) as f64;
+                        let gy = ((d.at(x, y - 1) - d.at(x, y + 1)) / (2.0 * texel)) as f64;
+                        sgt += gx * (-v[0] / v[2].max(0.05)) as f64 + gy * (-v[1] / v[2].max(0.05)) as f64;
+                        sgg += gx * gx + gy * gy;
+                    }
+                }
+                let s = (sgt / sgg.max(1e-30)) as f32;
+                let sm = material::Material { n, size_m: m.size_m, albedo: t.full.albedo.clone(), height: d.map(|v| v * s), rough: t.full.rough.clone() };
+                let scav = stack::cavity(&sm);
+                rows.push(("scan".into(), stack::oracle(&sm.albedo, &t.full.normal, &sm.height, &scav, stack::levels(d))));
+                eprintln!("scan height scale fitted from its normals: {:.4} m per unit", s);
+                for e in elevs {
+                    scan_shots.push(stack::render_grazing(&sm.albedo, &t.full.normal, &sm.height, sm.size_m, &scav, e, 30.0));
+                }
+            }
+        }
+        for e in elevs {
+            shots.push(stack::render_grazing(&m.albedo, &nor, &m.height, m.size_m, &cav, e, 30.0));
+        }
+        println!("| stack | height vs normal | cavity vs height | baked light | seam albedo x/y | seam height x/y | height levels |");
+        println!("|---|---|---|---|---|---|---|");
+        for (who, r) in &rows {
+            println!("| {who} | {:.3} | {:.3} | {:.3} | {:.2}/{:.2} | {:.2}/{:.2} | {} |", r.height_normal, r.cavity_is_height, r.baked_light, r.seams[0], r.seams[1], r.seams[2], r.seams[3], r.height_levels);
+        }
+        for (k, e) in elevs.iter().enumerate() {
+            stack::to_image(&shots[k], size, 1).save(out.join(format!("grazing{e}_{}.png", p.name))).expect("write");
+            if let Some(sc) = scan_shots.get(k) {
+                stack::to_image(sc, (sc.len() as f64).sqrt() as usize, 1).save(out.join(format!("grazing{e}_{}_scan.png", p.name))).expect("write");
+            }
+        }
+        stack::to_image(&shots[1], size, 2).save(out.join(format!("wrap2x2_{}.png", p.name))).expect("write");
+        return;
+    }
+    if cmd == "relief3d" {
+        // Parallax quad vs real micro-geometry, same tracer, low sun; writes the sheet, the
+        // mesh (OBJ) and its meshlet stats.
+        let name = args.get(2).expect("relief3d PRESET");
+        let p = if name.ends_with(".preset") {
+            preset::Preset::from_text(&std::fs::read_to_string(name).expect("read preset")).expect("parse preset file")
+        } else {
+            presets::get(name).unwrap_or_else(|| panic!("unknown preset {name}"))
+        };
+        std::fs::create_dir_all(&out).expect("out dir");
+        let tol: f32 = get("--tol").and_then(|s| s.parse().ok()).unwrap_or(0.0002);
+        let (m, st) = if let preset::Engine::Masonry(mp) = &p.engine {
+            let st = matsynth::masonry::grow_stack(mp, size);
+            (p.grow(size), Some(st))
+        } else {
+            (p.grow(size), None)
+        };
+        let mut shot = relief_proof::Shot::default();
+        if let Some(v) = get("--sun").and_then(|s| s.parse().ok()) {
+            shot.sun_elev = v;
+        }
+        if let Some(v) = get("--eye").and_then(|s| s.parse().ok()) {
+            shot.eye_h = v;
+        }
+        if let Some(v) = get("--width").and_then(|s| s.parse::<usize>().ok()) {
+            shot.w = v;
+            shot.h = v * 9 / 16;
+        }
+        let t = std::time::Instant::now();
+        let (a, b, stats) = relief_proof::render(&m, st.as_ref().map(|s| s.id.as_slice()), st.as_ref().map(|s| s.sdf.as_slice()), shot, tol);
+        relief_proof::sheet(&a, &b, shot.w, shot.h).save(out.join(format!("relief3d_{}_sun{}.png", p.name, shot.sun_elev))).expect("write sheet");
+        let full = size * size * 2;
+        println!(
+            "{}: relief {:.1} mm, {} tris ({:.1}% of the full grid), {} verts, {} meshlets (>= {} KB in 128 B blocks; 16-bit height map {} KB), max error {:.3} mm, {:.1}s",
+            p.name,
+            stats.relief * 1000.0,
+            stats.tris,
+            100.0 * stats.tris as f64 / full as f64,
+            stats.verts,
+            stats.meshlets,
+            stats.meshlets * 128 / 1024,
+            size * size * 2 / 1024,
+            stats.max_err * 1000.0,
+            t.elapsed().as_secs_f32()
+        );
         return;
     }
     if cmd == "marks" {
