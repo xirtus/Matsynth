@@ -78,7 +78,7 @@ pub fn apply(m: &Material, e: &Extra, joint: Option<&Field>, c: Conditions, seed
         let r = ((24.0 * nf / 1024.0).round() as usize).max(1);
         let basin = out.height.blur(r, 3);
         let (lo, hi) = out.height.range();
-        let level_depth = (hi - lo) * 0.35 * smooth(0.6, 1.0, c.wet);
+        let depth_full = (hi - lo) * 0.35;
         for i in 0..n * n {
             let soak = (c.wet * 1.6 * (0.35 + 0.65 * e.porosity.d[i])).min(1.0);
             // Water-filled pores scatter less: darker, more saturated (Lekner and Dorf 1988).
@@ -93,14 +93,20 @@ pub fn apply(m: &Material, e: &Extra, joint: Option<&Field>, c: Conditions, seed
             let film = smooth(0.15, 0.6, c.wet) * (1.0 - 0.85 * e.porosity.d[i] * (1.0 - smooth(0.6, 0.9, c.wet)));
             // Moss holds water inside its leaves and stays matte.
             out.rough.d[i] += (0.12 - out.rough.d[i]) * film * (1.0 - 0.8 * moss_cover[i]);
-            // Puddles: below the local basin level, the water surface replaces the ground.
-            let deficit = basin.d[i] - out.height.d[i];
-            if level_depth > 0.0 && deficit > 0.0 {
-                let p = smooth(0.0, level_depth * 0.25, deficit) * smooth(0.6, 0.85, c.wet);
-                out.rough.d[i] += (0.02 - out.rough.d[i]) * p;
-                out.height.d[i] += (basin.d[i] - level_depth * 0.2 - out.height.d[i]).max(0.0) * p;
-                for ch in 0..3 {
-                    out.albedo[i][ch] *= 1.0 - 0.3 * p;
+            // Puddles: water rises in each local basin as it gets wetter, from a fixed depth
+            // below the basin rim (0.6) up to just under it (1.0). The level only rises with
+            // wetness, so more rain never uncovers ground.
+            let fill = smooth(0.6, 1.0, c.wet);
+            if fill > 0.0 {
+                let level = basin.d[i] - depth_full * (1.0 - 0.9 * fill);
+                let under = level - out.height.d[i];
+                if under > 0.0 {
+                    let p = smooth(0.0, 0.0004, under);
+                    out.rough.d[i] += (0.02 - out.rough.d[i]) * p;
+                    out.height.d[i] += under * p;
+                    for ch in 0..3 {
+                        out.albedo[i][ch] *= 1.0 - 0.3 * p;
+                    }
                 }
             }
         }
@@ -189,5 +195,16 @@ mod tests {
         let gj = mean(&|i| mossy.albedo[i][1] / mossy.albedo[i].iter().sum::<f32>().max(1e-4), &is_joint);
         let gs = mean(&|i| mossy.albedo[i][1] / mossy.albedo[i].iter().sum::<f32>().max(1e-4), &is_stone);
         assert!(gj > gs, "joint green {gj} stone green {gs}");
+        // More rain never drains a puddle: covered area and water height only grow.
+        let mut last_cover = 0usize;
+        let mut last_h = m.height.clone();
+        for w in [0.7f32, 0.8, 0.9, 1.0] {
+            let r = apply(&m, &e, Some(&joint), Conditions { wet: w, ..Default::default() }, 1);
+            let cover = r.rough.d.iter().filter(|v| **v < 0.05).count();
+            assert!(cover >= last_cover, "wet {w}: puddles {cover} < {last_cover}");
+            assert!(r.height.d.iter().zip(&last_h.d).all(|(a, b)| *a >= *b - 1e-7), "wet {w}: water fell");
+            last_cover = cover;
+            last_h = r.height;
+        }
     }
 }
