@@ -34,11 +34,24 @@ fn main() {
     }
     if cmd == "preset" {
         let name = args.get(2).expect("preset NAME");
-        let p = presets::get(name).unwrap_or_else(|| panic!("unknown preset {name}"));
+        // A shipped preset by name, or a .preset file.
+        let p = if name.ends_with(".preset") {
+            let txt = std::fs::read_to_string(name).expect("read preset file");
+            preset::Preset::from_text(&txt).expect("parse preset file")
+        } else {
+            presets::get(name).unwrap_or_else(|| panic!("unknown preset {name}"))
+        };
         std::fs::create_dir_all(&out).expect("out dir");
         let t = std::time::Instant::now();
-        p.grow(size).write(&out, &p.scan).expect("write maps");
-        eprintln!("{name}: {size}^2 grown in {:.2}s", t.elapsed().as_secs_f32());
+        let m = p.grow(size);
+        eprintln!("{}: {size}^2 grown in {:.2}s", p.name, t.elapsed().as_secs_f32());
+        if let Some(refs) = get("--ab") {
+            // Side by side with its scan (scan left).
+            let target = fit::Target::load(&PathBuf::from(refs), &p.scan, p.align_grain);
+            let m = p.grow(target.full.n);
+            ab::sheet(&target.full, &ab::Layers::from_material(&m), &out.join(format!("ab_{}.png", p.name)), &p.name);
+        }
+        m.write(&out, &p.scan).expect("write maps");
         return;
     }
     if cmd == "marks" {
@@ -72,6 +85,28 @@ fn main() {
         if let Some(tn) = get("--template") {
             starts.retain(|p| p.name == tn);
             assert!(!starts.is_empty(), "unknown template {tn}");
+        }
+        // Start from a shipped preset instead (with --passes 0: keep its shape, refit only
+        // what is measured: crack width, moss, palette, tone).
+        if let Some(from) = get("--from") {
+            starts = vec![presets::get(&from).unwrap_or_else(|| panic!("unknown preset {from}"))];
+        }
+        // --set name=value,name=value: fix knobs before fitting (e.g. knots=4).
+        if let Some(sets) = get("--set") {
+            for kv in sets.split(',') {
+                let (k, v) = kv.split_once('=').expect("--set name=value");
+                let v: f32 = v.parse().expect("number");
+                for p in starts.iter_mut() {
+                    let mut found = false;
+                    for mut kn in p.knobs() {
+                        if kn.name == k {
+                            kn.v.set(v);
+                            found = true;
+                        }
+                    }
+                    assert!(found, "no knob {k}");
+                }
+            }
         }
         let target = fit::Target::load(&refs, &scan, starts[0].align_grain);
         let t = std::time::Instant::now();
