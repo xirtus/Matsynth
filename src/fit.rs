@@ -175,6 +175,7 @@ pub fn fit(name: &str, scan: &str, mut starts: Vec<Preset>, t: &Target, size_m: 
     match_spacing(&mut cur, t, 4, log);
     match_cracks(&mut cur, t, 4, log);
     match_moss(&mut cur, t, log);
+    match_stones(&mut cur, t, log);
     let (mut cost, _, _) = judge(&cur, t, SEARCH_N, small, ss);
     // Coordinate search, multiplicative steps that shrink every pass.
     let mut step = 2.4f32;
@@ -577,3 +578,120 @@ pub fn match_moss(p: &mut Preset, t: &Target, log: &mut dyn FnMut(&str)) {
 
 /// Knobs that switch a whole feature on; zero stays zero in the search.
 const OPT_IN: &[&str] = &["shards", "shard_lift", "ridge", "knots", "knot_h", "moss"];
+
+/// Stones of a pavement or wall from its height: a texel is stone where it stands above its
+/// surroundings (radius about half a stone). Returns the mask and the stones as lists of
+/// texel indices (connected, wrapping), dropping specks smaller than `min_area`.
+pub fn segment_stones(h: &crate::field::Field, radius: usize, min_area: usize) -> (Vec<bool>, Vec<Vec<usize>>) {
+    let n = h.n;
+    let hs = h.blur(1, 1);
+    let around = hs.blur(radius.max(2), 2);
+    let hp = hs.zip(&around, |a, b| a - b);
+    let sd = (hp.d.iter().map(|v| v * v).sum::<f32>() / hp.d.len() as f32).sqrt();
+    let mask: Vec<bool> = hp.d.iter().map(|v| *v > -0.5 * sd).collect();
+    let mut seen = vec![false; n * n];
+    let mut stones = Vec::new();
+    for s in 0..n * n {
+        if !mask[s] || seen[s] {
+            continue;
+        }
+        let mut comp = vec![s];
+        seen[s] = true;
+        let mut k = 0;
+        while k < comp.len() {
+            let i = comp[k];
+            k += 1;
+            let (x, y) = ((i % n) as i64, (i / n) as i64);
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let j = ((y + dy).rem_euclid(n as i64) as usize) * n + (x + dx).rem_euclid(n as i64) as usize;
+                if mask[j] && !seen[j] {
+                    seen[j] = true;
+                    comp.push(j);
+                }
+            }
+        }
+        if comp.len() >= min_area {
+            stones.push(comp);
+        }
+    }
+    (mask, stones)
+}
+
+/// Masonry only: segment the scan into its stones and take each stone's own colour, cluster
+/// those into stone kinds with their shares (the swatches), take the joint colour from the
+/// texels between stones, and widen or narrow the joints until the synth's joint share
+/// matches the scan's, measured the same way on both heights.
+pub fn match_stones(p: &mut Preset, t: &Target, log: &mut dyn FnMut(&str)) {
+    let Some(disp) = &t.disp else { return };
+    let crate::preset::Engine::Masonry(m) = &p.engine else { return };
+    if m.plaster > 0.3 {
+        return;
+    }
+    let n = disp.n;
+    let stone_px = n as f32 / m.courses.max(1.0);
+    let radius = (0.5 * stone_px) as usize;
+    let min_area = (0.08 * stone_px * stone_px) as usize;
+    let (mask, stones) = segment_stones(disp, radius, min_area);
+    if stones.len() < 8 {
+        log(&format!("stones: only {} found, skipped", stones.len()));
+        return;
+    }
+    let al = &t.full.albedo;
+    let mut cols = Vec::new();
+    for st in &stones {
+        let mut c = [0.0f32; 3];
+        for &i in st {
+            for k in 0..3 {
+                c[k] += al[i][k] / st.len() as f32;
+            }
+        }
+        cols.extend([c, c, c]);
+    }
+    let sw = kmeans(&cols, 6, 1);
+    let mut joint = [0.0f32; 3];
+    let mut jc = 0.0f32;
+    for (i, on) in mask.iter().enumerate() {
+        if !on {
+            for k in 0..3 {
+                joint[k] += al[i][k];
+            }
+            jc += 1.0;
+        }
+    }
+    let joint = joint.map(|v| v / jc.max(1.0));
+    let want = jc / (n * n) as f32;
+    if let crate::preset::Engine::Masonry(m) = &mut p.engine {
+        m.swatches = sw.iter().filter(|s| s.1 > 0.01).cloned().collect();
+        m.mortar = joint;
+    }
+    // The synth knows its joints exactly (edge distance <= 0); segmenting its height would
+    // count the low sides of domed stones as joint.
+    let share = |q: &Preset| -> f32 {
+        let crate::preset::Engine::Masonry(m) = &q.engine else { return 0.0 };
+        let st = crate::masonry::grow_stack(m, n);
+        st.sdf.iter().filter(|d| **d <= 0.0).count() as f32 / (n * n) as f32
+    };
+    let mut have = share(p);
+    for round in 0..8 {
+        if (have / want.max(1e-4) - 1.0).abs() < 0.08 {
+            break;
+        }
+        if let crate::preset::Engine::Masonry(m) = &mut p.engine {
+            // Joint share grows about linearly with joint width.
+            let f = (want / have.max(1e-4)).clamp(0.5, 2.0);
+            m.joint_w = (m.joint_w * f).clamp(0.5, 20.0);
+            m.round_r = (m.round_r * f.sqrt()).clamp(1.0, 60.0);
+        }
+        have = share(p);
+        log(&format!("stones: round {round} joint share scan {:.1}% synth {:.1}%", want * 100.0, have * 100.0));
+    }
+    log(&format!(
+        "stones: {} found, {} kinds {:?}, joint colour {:?}, joint share scan {:.1}% synth {:.1}%",
+        stones.len(),
+        sw.len(),
+        sw.iter().map(|s| (s.0.map(|v| (v * 1000.0).round() / 1000.0), (s.1 * 100.0).round())).collect::<Vec<_>>(),
+        joint.map(|v| (v * 1000.0).round() / 1000.0),
+        want * 100.0,
+        have * 100.0
+    ));
+}

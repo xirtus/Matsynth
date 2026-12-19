@@ -52,6 +52,24 @@ fn main() {
             ab::sheet(&target.full, &ab::Layers::from_material(&m), &out.join(format!("ab_{}.png", p.name)), &p.name);
         }
         m.write(&out, &p.scan).expect("write maps");
+        if has("--stack") {
+            // The full per-stone stack (masonry): stone ids (16-bit, 0 = joint, no
+            // antialiasing) and signed edge distance (16-bit, 0.5 = on the edge, 1 cm span).
+            if let preset::Engine::Masonry(mp) = &p.engine {
+                let st = matsynth::masonry::grow_stack(mp, size);
+                let n = size as u32;
+                let id = image::ImageBuffer::<image::Luma<u16>, Vec<u16>>::from_fn(n, n, |x, y| image::Luma([st.id[(y * n + x) as usize].min(65535) as u16]));
+                id.save(out.join(format!("{}_id.png", p.scan))).expect("write id");
+                let sdf = image::ImageBuffer::<image::Luma<u16>, Vec<u16>>::from_fn(n, n, |x, y| {
+                    let d = st.sdf[(y * n + x) as usize];
+                    image::Luma([((0.5 + d / 0.02).clamp(0.0, 1.0) * 65535.0) as u16])
+                });
+                sdf.save(out.join(format!("{}_sdf.png", p.scan))).expect("write sdf");
+                eprintln!("{}: stack with {} stones", p.name, st.id.iter().max().copied().unwrap_or(0));
+            } else {
+                eprintln!("--stack: only masonry knows its stones so far");
+            }
+        }
         return;
     }
     if cmd == "marks" {
