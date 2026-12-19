@@ -25,6 +25,7 @@ pub mod rock;
 pub mod stack;
 pub mod ab;
 pub mod calib;
+pub mod cards;
 pub mod fit;
 pub mod preset;
 pub mod presets;
