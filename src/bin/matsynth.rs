@@ -15,6 +15,7 @@
 //!     2x2 wrap tile and a table: height-normal agreement, baked light, seams, height levels.
 //! `matsynth relief3d NAME [--tol M] [--sun DEG] --out DIR` parallax quad vs real micro-mesh
 //!     (the same tracer, a ball, a low sun), plus mesh and meshlet stats.
+//! `matsynth cards NAME --out DIR` response cards: dry, damp, puddles, worn, mossy, all.
 //! `matsynth list` list shipped presets with their scores.
 use matsynth::*;
 use std::path::PathBuf;
@@ -144,6 +145,49 @@ fn main() {
             }
         }
         stack::to_image(&shots[1], size, 2).save(out.join(format!("wrap2x2_{}.png", p.name))).expect("write");
+        return;
+    }
+    if cmd == "cards" {
+        // Response cards on a preset: dry, damp, puddles, worn, mossy, all three.
+        let name = args.get(2).expect("cards PRESET");
+        let p = presets::get(name).unwrap_or_else(|| panic!("unknown preset {name}"));
+        std::fs::create_dir_all(&out).expect("out dir");
+        let m = p.grow(size);
+        let joint = if let preset::Engine::Masonry(mp) = &p.engine {
+            let st = matsynth::masonry::grow_stack(mp, size);
+            Some(field::Field { n: size, d: st.id.iter().map(|i| if *i == 0 { 1.0 } else { 0.0 }).collect() }.blur(1, 1))
+        } else {
+            None
+        };
+        let e = stack::extra(&m, joint.as_ref());
+        let sun: f32 = get("--sun").and_then(|s| s.parse().ok()).unwrap_or(14.0);
+        let looks = [
+            ("dry", cards::Conditions::default()),
+            ("damp", cards::Conditions { wet: 0.45, ..Default::default() }),
+            ("puddles", cards::Conditions { wet: 0.95, ..Default::default() }),
+            ("worn", cards::Conditions { wear: 0.9, ..Default::default() }),
+            ("mossy", cards::Conditions { moss: 0.7, ..Default::default() }),
+            ("old, wet", cards::Conditions { wet: 0.7, wear: 0.6, moss: 0.5 }),
+        ];
+        let crop = size / 2;
+        let gap = 6;
+        let (cols, rows) = (3usize, 2usize);
+        let mut sheet = image::RgbImage::from_pixel((cols * crop + (cols - 1) * gap) as u32, (rows * crop + (rows - 1) * gap) as u32, image::Rgb([255, 255, 255]));
+        for (k, (label, c)) in looks.iter().enumerate() {
+            let t = std::time::Instant::now();
+            let mm = cards::apply(&m, &e, joint.as_ref(), *c, 7);
+            let cav = stack::cavity(&mm);
+            let img = cards::render(&mm, &cav, sun, 200.0, 35.0);
+            let (ox, oy) = ((k % cols) * (crop + gap), (k / cols) * (crop + gap));
+            for y in 0..crop {
+                for x in 0..crop {
+                    let v = img[y * size + x];
+                    sheet.put_pixel((ox + x) as u32, (oy + y) as u32, image::Rgb([0, 1, 2].map(|i| (material::to_srgb(v[i]) * 255.0 + 0.5) as u8)));
+                }
+            }
+            eprintln!("{label}: {:.2}s", t.elapsed().as_secs_f32());
+        }
+        sheet.save(out.join(format!("cards_{}.png", p.name))).expect("write sheet");
         return;
     }
     if cmd == "relief3d" {
