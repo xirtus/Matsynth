@@ -32,6 +32,7 @@ figcaption{font-size:14px;color:var(--mute);padding:6px 2px}
 .fig{background:var(--card);border-radius:8px;padding:14px 16px}
 .fig b{display:block;font-size:30px;line-height:1.1;font-weight:600}
 .fig b.acc{color:var(--acc)}
+td.acc{color:var(--acc);font-weight:600}
 .fig span{font-size:14px;color:var(--mute)}
 .steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:18px 0}
 .step{background:var(--card);border-top:3px solid var(--ink);padding:12px 14px;border-radius:0 0 6px 6px;font-size:15px}
@@ -64,7 +65,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <h1>Photo scans replaced by Rust that grows them, now lighting whole objects without ray tracing</h1>
 <p class="lead">Matsynth fakes Poly Haven scans the way PMS fakes instruments: it simulates how bark, forest floor, rock and mud form, bakes the same albedo, normal, roughness and height maps a scan ships, and is judged A/B against the scan. Round 1 held up at forest distance. Round 2 measures each scan's cracks and stone sizes from its height map so lines come out as thin as the real ones, fits presets automatically to 92 Poly Haven scans, and adds a masonry engine for walls, cobbles, plaster and wet asphalt.</p>
 </header>
-<nav class="scroll" aria-label="Sections"><a href="#rays">Light without rays</a><a href="#lines">Accurate lines</a><a href="#fitter">Preset fitter</a><a href="#pbr">PBR and depth</a><a href="#bench">Benchmark</a><a href="#idea">The method</a><a href="#materials">Materials</a><a href="#judge">The judge</a><a href="#run">Run it</a><a href="#extend">Add a material</a><a href="#next">What is left</a></nav>
+<nav class="scroll" aria-label="Sections"><a href="#stack">Living layers</a><a href="#rays">Light without rays</a><a href="#lines">Accurate lines</a><a href="#fitter">Preset fitter</a><a href="#pbr">PBR and depth</a><a href="#bench">Benchmark</a><a href="#idea">The method</a><a href="#materials">Materials</a><a href="#judge">The judge</a><a href="#run">Run it</a><a href="#extend">Add a material</a><a href="#next">What is left</a></nav>
 
 <div class="figs">
 <div class="fig"><b>92</b><span>presets fitted automatically to Poly Haven scans (bark, rock, ground)</span></div>
@@ -72,6 +73,38 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <div class="fig"><b>~1 KB</b><span>per preset, against ~3 MB for the same scan's three 1k maps</span></div>
 <div class="fig"><b>4</b><span>engines: bark, ground, rock, and new masonry</span></div>
 </div>
+
+<section id="stack">
+<h2>Living layered materials: one stack that agrees with itself, then real geometry</h2>
+<p>A scan, a hand-painted texture or an AI-made "holographic UV stack" ships its layers as separate pictures, and they can disagree: the normal map shows a slope the height map does not have, and the "AO" is just the height again. Matsynth grows every layer from one simulated surface, so they cannot disagree. Then it goes past textures: the same height becomes real triangles, so stones break the horizon and cast real shadows.</p>
+<h3>The design, per material</h3>
+<ol>
+<li><b>Scan in, math out.</b> Fit a Poly Haven scan once, keep a seed and a few dozen numbers.</li>
+<li><b>A full stack from one surface:</b> albedo, 16-bit height, normals, roughness, stone IDs, signed edge distance, cavity, curvature, porosity (<code>matsynth preset NAME --stack</code>).</li>
+<li><b>Response cards per layer:</b> small rules for how each layer reacts to the world. Rain darkens the porous grout first, tyres polish stone crowns, moss follows runoff. Driven by the game's causal-field events.</li>
+<li><b>Gaussian splats</b> for what neither triangles nor texels hold: moss tufts, grit, loose sand, fibres. They give soft silhouettes at grazing angles.</li>
+<li><b>Micro-geometry underneath:</b> the height cut into meshlets a cluster renderer (Foreplay's Tessera) streams.</li>
+</ol>
+<h3>Oracles: does a stack hold together?</h3>
+<p><code>matsynth oracle NAME --refs DIR</code> renders the stack under a 10° and 20° sun, tiles it 2×2, and measures:</p>
+<table class="stack"><thead><tr><th>cobblestone_square</th><th>Height vs normal agreement</th><th>Height levels</th><th>Baked light in albedo</th><th>Height seam x/y</th></tr></thead><tbody>
+<tr><td>Poly Haven scan</td><td>0.93</td><td>235</td><td>0.56</td><td>1.41 / 0.78</td></tr>
+<tr><td>Matsynth</td><td class="acc">1.00</td><td class="acc">58,305</td><td>0.44</td><td>1.09 / 0.41</td></tr>
+</tbody></table>
+<p class="note">Seam ratio is the step across the tile edge divided by the average step inside: about 1 or below means no visible seam. Neon Banana's cobblestone maps (screenshots, so only a rough check) agreed at about 0.55 and were 8-bit.</p>
+<h3>Parallax vs real micro-geometry</h3>
+<p><code>matsynth relief3d NAME</code> renders one tile twice with the same ray tracer, colours, normals and a 10° sun. Left: a flat quad with parallax mapping (32 steps plus refinement, self-shadow, pixel depth offset). Right: the height as an RTIN mesh, dense where the surface turns and sparse on flat crowns, with every border texel kept so tiles join without cracks. The ball rests on what each pipeline thinks the ground is.</p>
+<figure class="sheet" style="margin:14px 0"><img src="relief3d_cobblestone_square.jpg" alt="Setts: parallax quad left, micro-mesh right" loading="lazy"><figcaption>Setts (14 mm relief): a straight horizon and a hovering ball on the left; stones breaking the horizon and a ball resting on a stone on the right.</figcaption></figure>
+<figure class="sheet" style="margin:14px 0"><img src="relief3d_bark_brown_02.jpg" alt="Bark: parallax quad left, micro-mesh right" loading="lazy"><figcaption>Bark (85 mm relief): parallax smears and the ball floats 8 cm up; the mesh has real ridges against the sky.</figcaption></figure>
+<table class="stack"><thead><tr><th>1 m tile at 1k</th><th>Triangles</th><th>Meshlets (≤64 verts, ≤64 tris)</th><th>Packed (≥128 B each)</th><th>Max error</th></tr></thead><tbody>
+<tr><td>cobblestone_square</td><td>432k (21% of full grid)</td><td>6,804</td><td>≥850 KB</td><td>0.32 mm</td></tr>
+<tr><td>bark_brown_02</td><td>911k (43%)</td><td>14,235</td><td>≥1.8 MB</td><td>0.33 mm</td></tr>
+</tbody></table>
+<h3>Moss, stumps and stones</h3>
+<figure class="sheet" style="margin:14px 0"><img src="bark_moss_knots.jpg" alt="bark_brown_02: scan, old, new with moss and branch scars" loading="lazy"><figcaption>bark_brown_02: scan, before, after. Fibres flow around branch scars (cut stubs or rotted holes); moss grows where rain runs and drips, fitted to the scan's green cover.</figcaption></figure>
+<figure class="sheet" style="margin:14px 0"><img src="setts_stones.jpg" alt="Setts: scan, before, after, stone ID map" loading="lazy"><figcaption>cobblestone_square: scan, before, after, stone IDs. The scan is cut into its stones and their colours clustered into 6 pastel kinds; grout colour and share measured (scan 30.7%, synth 30.0%).</figcaption></figure>
+<p class="note">Still to do: response cards and splats (first demo: setts wet, worn, mossy), Tessera adapter once Tessera is on a Foreplay branch, setts rows less regular, a few too-white stones.</p>
+</section>
 
 <section id="rays">
 <h2>Light without rays: bake what a path tracer would compute, keep the sun moving</h2>
@@ -148,7 +181,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <tr><td>Shape search</td><td>A coordinate search over the remaining shape numbers at 256 px. Each step is judged by the A/B distance after a tone fit: brightness spectrum + slope spectrum + tilt, plus grain for bark.</td></tr>
 <tr><td>Tone</td><td>Brightness, white balance and roughness curves fitted at full size.</td></tr>
 </tbody></table>
-<p>Tile size comes from Poly Haven's metadata (real width in metres), so every preset has the right scale. The 92 presets are compiled into the crate (<code>matsynth::presets::get("pine_bark")</code>). The <a href="https://claude.ai/artifact/33gmGztixaGqLFwGW6oRTP">preset gallery</a> (in the online report) shows each scan beside its synth with its scores, and says where the engines still fall short.</p>
+<p>Tile size comes from Poly Haven's metadata (real width in metres), so every preset has the right scale. The 92 presets are compiled into the crate (<code>matsynth::presets::get("pine_bark")</code>). The <a href="presets.html">preset gallery</a> shows each scan beside its synth with its scores, and says where the engines still fall short.</p>
 <figure class="sheet" style="margin:14px 0"><img src="masonry_setts.jpg" alt="cobblestone_square scan and masonry synth" loading="lazy"><figcaption>New masonry engine, setts template fitted to cobblestone_square: stone size measured from the scan's joints (96 x 102 px).</figcaption></figure>
 </section>
 

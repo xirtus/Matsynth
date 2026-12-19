@@ -260,14 +260,14 @@ impl Preset {
         let fin = &mut self.finish;
         let mut k = match &mut self.engine {
             Engine::Bark(p) => scalars!(p;
-                crit_width [40.0, 600.0], wander [0.0, 0.4], mean_len [100.0, 2500.0], lean [0.05, 2.0], tip [0.05, 0.5],
+                crit_width [40.0, 600.0], wander [0.0, 0.4], mean_len [100.0, 2500.0], lean [0.05, 1.2], tip [0.05, 0.5],
                 open_max [4.0, 80.0], depth_max [0.001, 0.03], crown [0.0, 0.0005],
                 flake_density [0.0, 8.0], flake_len [15.0, 250.0], flake_wid [4.0, 60.0],
                 flake_lift [0.0, 0.008], scale_wid [8.0, 90.0], scale_len [20.0, 400.0],
-                scale_lift [0.0, 0.015], shards [0.0, 8.0], shard_len [15.0, 300.0], shard_wid [4.0, 80.0], shard_lift [0.0, 0.012], ridge [0.0, 0.02],
+                scale_lift [0.0, 0.015], shards [0.0, 8.0], shard_len [15.0, 300.0], shard_wid [4.0, 80.0], shard_lift [0.0, 0.012], ridge [0.0, 0.02], knots [0.0, 20.0], knot_r [4.0, 60.0], knot_h [0.0, 0.015], moss [0.0, 1.0], runoff [1.0, 6.0],
                 bulge [0.0, 0.015], fibre [0.0, 0.003]),
             Engine::Masonry(p) => scalars!(p;
-                courses [1.0, 60.0], aspect [0.4, 6.0], irregular [0.0, 1.0], joint_w [0.5, 20.0],
+                courses [1.0, 60.0], aspect [0.4, 6.0], irregular [0.0, 1.0], joint_w [0.5, 20.0], corner [0.0, 60.0], wobble [0.0, 20.0],
                 joint_d [0.0, 0.05], round_r [1.0, 60.0], dome [0.0, 0.05], tilt [0.0, 0.03],
                 rough_amp [0.0005, 0.03], chip [0.0, 1.0], plaster [0.0, 1.0], plaster_d [0.0, 0.02], wet [0.0, 1.0]),
             Engine::Rock(p) => {
@@ -376,9 +376,16 @@ impl Preset {
                     t += &format!("stone{i} {}\n", fmt3(c));
                 }
                 t += &format!("mortar {}\nplaster_col {}\n", fmt3(&p.mortar), fmt3(&p.plaster_col));
+                if !p.swatches.is_empty() {
+                    t += "swatches";
+                    for (c, w) in &p.swatches {
+                        t += &format!(" {} {:.4}", fmt3(c), w);
+                    }
+                    t += "\n";
+                }
             }
             Engine::Bark(p) => {
-                for (n, c) in [("col_face", &p.col_face), ("col_furrow", &p.col_furrow), ("col_inner", &p.col_inner), ("col_edge", &p.col_edge)] {
+                for (n, c) in [("col_face", &p.col_face), ("col_furrow", &p.col_furrow), ("col_inner", &p.col_inner), ("col_edge", &p.col_edge), ("col_wood", &p.col_wood), ("col_moss", &p.col_moss)] {
                     t += &format!("{n} {}\n", fmt3(c));
                 }
             }
@@ -483,6 +490,10 @@ impl Preset {
                 }
                 m.mortar = c3(&get("mortar")?)?;
                 m.plaster_col = c3(&get("plaster_col")?)?;
+                if let Some(v) = get("swatches") {
+                    let f: Vec<f32> = v.iter().filter_map(|x| x.parse().ok()).collect();
+                    m.swatches = f.chunks_exact(4).map(|c| ([c[0], c[1], c[2]], c[3])).collect();
+                }
             }
             Engine::Bark(b) => {
                 b.years = f1("years").map(|v| v as u32).unwrap_or(b.years);
@@ -492,6 +503,12 @@ impl Preset {
                 b.col_furrow = c3(&get("col_furrow")?)?;
                 b.col_inner = c3(&get("col_inner")?)?;
                 b.col_edge = c3(&get("col_edge")?)?;
+                if let Some(c) = get("col_wood").and_then(|v| c3(&v)) {
+                    b.col_wood = c;
+                }
+                if let Some(c) = get("col_moss").and_then(|v| c3(&v)) {
+                    b.col_moss = c;
+                }
             }
             Engine::Rock(r) => {
                 r.facets = f1("facets").map(|v| v as i32).unwrap_or(r.facets);
@@ -557,6 +574,8 @@ pub fn templates(engine: &str) -> Vec<Preset> {
     match engine {
         "bark" => vec![
             Preset::new("bark", "", Engine::Bark(BarkParams::default())),
+            // Old trunk with branch scars; moss is set from the scan's green by the fitter.
+            Preset::new("scarred", "", Engine::Bark(BarkParams { knots: 4.0, ..BarkParams::default() })),
             // Shingled bark: lens-shaped shards along a leaning grain instead of round flakes.
             Preset::new("shingle", "", Engine::Bark(BarkParams { shards: 4.0, shard_len: 80.0, shard_wid: 16.0, shard_lift: 0.0025, flake_density: 0.0, scale_lift: 0.001, lean: 1.0, tip: 0.35, crit_width: 260.0, depth_max: 0.004, ..BarkParams::default() })),
         ],

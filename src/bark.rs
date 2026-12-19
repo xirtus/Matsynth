@@ -69,6 +69,21 @@ pub struct BarkParams {
     pub shard_wid: f32,
     /// Lift of a shard's free end (metres).
     pub shard_lift: f32,
+    /// Old branch scars per square metre. Fibres flow around each like water around a rock,
+    /// so splits bend around it; a raised callus ring surrounds a cut stub or a dark hole.
+    pub knots: f32,
+    /// Callus ring radius (texels at 1k).
+    pub knot_r: f32,
+    /// Callus ring height (metres).
+    pub knot_h: f32,
+    /// Exposed wood of a cut stub (linear colour).
+    pub col_wood: [f32; 3],
+    /// Algae and moss: how far they spread over the damp parts (0 none .. 1 lush).
+    pub moss: f32,
+    /// Stemflow channels around the tile: rain runs down the trunk in wandering bands.
+    pub runoff: f32,
+    /// Moss colour (linear).
+    pub col_moss: [f32; 3],
     /// Long ridges along the grain between shallow furrows (metres): the low-frequency relief
     /// that groups shards into rows.
     pub ridge: f32,
@@ -114,6 +129,13 @@ impl Default for BarkParams {
             shard_wid: 18.0,
             shard_lift: 0.003,
             ridge: 0.0,
+            knots: 0.0,
+            knot_r: 30.0,
+            knot_h: 0.004,
+            col_wood: [0.32, 0.25, 0.16],
+            moss: 0.0,
+            runoff: 2.0,
+            col_moss: [0.06, 0.09, 0.02],
             bulge: 0.003,
             fibre: 0.0006,
             col_face: [0.075, 0.052, 0.036],
@@ -173,7 +195,39 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
     let tough = Field::from_fn(n, |x, y| 1.0 + 0.35 * fbm(x as f32 / nf, y as f32 / nf, 6, 4, 0.7, seed32 ^ 0xA1));
     let crit = p.crit_width * scale;
     // Wood fibres wave gently; every split follows the fibres, so neighbours run parallel.
-    let grain_slope = Field::from_fn(n, |x, y| p.lean * fbm(x as f32 / nf, y as f32 / nf, 4, 3, 0.5, seed32 ^ 0x6A));
+    // Branch scars: placed first, because the wood grew around them.
+    let knots: Vec<Knot> = {
+        let mut kr = Rng::new(p.seed ^ 0x6B07);
+        let want = p.knots * p.size_m * p.size_m;
+        let count = (want + kr.f()).floor() as usize;
+        (0..count)
+            .map(|_| Knot { x: kr.f() * nf, y: kr.f() * nf, r: p.knot_r * scale * kr.range(0.6, 1.5), cut: kr.f() < 0.6, tilt: kr.range(-0.4, 0.4) })
+            .collect()
+    };
+    // Wood fibres wave gently and stream around knots (potential flow past a cylinder of
+    // twice the callus radius); every split follows the fibres, so neighbours run parallel.
+    let base_grain = Field::from_fn(n, |x, y| p.lean * fbm(x as f32 / nf, y as f32 / nf, 4, 3, 0.5, seed32 ^ 0x6A));
+    let grain_slope = Field::from_fn(n, |x, y| {
+        let mut g = base_grain.at(x as i32, y as i32);
+        for k in &knots {
+            let (dx, dy) = (wrap_d(x as f32 + 0.5 - k.x, nf), wrap_d(y as f32 + 0.5 - k.y, nf));
+            let r2 = dx * dx + dy * dy;
+            let a = 1.5 * k.r;
+            if r2 > 36.0 * a * a {
+                continue;
+            }
+            let r2 = r2.max(0.25 * a * a);
+            let q = a * a / r2;
+            let vy = 1.0 - q + 2.0 * q * dx * dx / r2;
+            let vx = -2.0 * q * dx * dy / r2;
+            g += (vx / vy.max(0.15)).clamp(-1.2, 1.2);
+        }
+        g
+    });
+    let in_knot = |x: f32, y: f32| knots.iter().any(|k| {
+        let (dx, dy) = (wrap_d(x - k.x, nf), wrap_d(y - k.y, nf));
+        dx * dx + dy * dy < (1.1 * k.r) * (1.1 * k.r)
+    });
     let wander = p.wander * scale.sqrt();
     let years = p.years.max(1);
     for year in 0..years {
@@ -220,6 +274,9 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
                         break;
                     }
                     let ry = yy.rem_euclid(n as i32) as usize;
+                    if !knots.is_empty() && in_knot(x, ry as f32) {
+                        break;
+                    }
                     let row = &rows[ry];
                     drift = 0.9 * drift + wander * rng.normal() * 0.2;
                     let gs = grain_slope.at(x as i32, ry_peek(yy, n)) * dir as f32;
@@ -339,6 +396,44 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
     // Bark walls crumble: soften the split edges a little.
     let soft = Field { n, d: h }.blur((1.0 * scale) as usize + 1, 2);
     let mut h = soft.d;
+    // Branch scars: a callus ring rolls over the wound; inside it a sawn stub shows wood
+    // (a flat disc with growth rings) or a dead stub has rotted to a dark hole.
+    let mut core = vec![0.0f32; n * n]; // 1 inside the stub
+    let mut wood = vec![0.0f32; n * n]; // growth-ring shade on exposed wood, 0 = not wood
+    for k in &knots {
+        let reach = (1.8 * k.r) as i32 + 2;
+        for dy in -reach..=reach {
+            for dx in -reach..=reach {
+                let px = (k.x as i32 + dx).rem_euclid(n as i32) as usize;
+                let py = (k.y as i32 + dy).rem_euclid(n as i32) as usize;
+                let (fx, fy) = (wrap_d(px as f32 + 0.5 - k.x, nf), wrap_d(py as f32 + 0.5 - k.y, nf));
+                // Slightly taller than wide: the callus grows faster along the trunk.
+                let r = (fx * fx + (fy * 0.8) * (fy * 0.8)).sqrt() / k.r;
+                if r > 1.8 {
+                    continue;
+                }
+                let i = py * n + px;
+                let ring = (-((r - 0.85) / 0.32).powi(2)).exp() + 0.35 * (-(r / 1.4).powi(2)).exp();
+                let mut z = h[i] * smooth(0.5, 1.1, r) + p.knot_h * ring;
+                // The stub: a sawn face shows wood out to 0.45 of the callus radius; a rotted
+                // stub leaves a small dark hole the callus has nearly closed over.
+                let rc = if k.cut { 0.45 } else { 0.3 };
+                if r < rc {
+                    let t = 1.0 - smooth(0.7 * rc, rc, r);
+                    core[i] = core[i].max(t);
+                    let inner = if k.cut {
+                        wood[i] = 0.55 + 0.45 * (0.5 + 0.5 * (r * 30.0).sin());
+                        p.knot_h * (0.75 + 0.25 * k.tilt * fx / k.r)
+                    } else {
+                        -p.knot_h * 0.9 * (1.0 - (r / rc).powi(2))
+                    };
+                    z = z * (1.0 - t) + inner * t;
+                    furrow[i] = if k.cut { furrow[i] * (1.0 - t) } else { furrow[i].max(t) };
+                }
+                h[i] = z;
+            }
+        }
+    }
     // Fibres along the trunk.
     let fib = Field::from_fn(n, |x, y| fbm_aniso(x as f32 / nf, y as f32 / nf, 96, 6, 3, 0.6, seed32 ^ 0xF1));
     let wob = Field::from_fn(n, |x, y| fbm(x as f32 / nf, y as f32 / nf, 4, 4, 0.8, seed32 ^ 0x77));
@@ -362,7 +457,7 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
         let cx = rng.f() * nf;
         let cy = rng.f() * nf;
         let ci = (cy as usize % n) * n + (cx as usize % n);
-        if furrow[ci] > 0.5 {
+        if furrow[ci] > 0.5 || core[ci] > 0.0 {
             continue;
         }
         let len = fl * rng.range(0.45, 1.8);
@@ -462,7 +557,19 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
     if p.scale_lift > 0.0 {
         let lanes = (nf / (p.scale_wid * scale)).round().max(1.0) as i32;
         let lane_w = nf / lanes as f32;
-        let warp = &grain_slope;
+        let warp = &base_grain;
+        // Streamline coordinate around branch scars: fibres part around each knot (potential
+        // flow past a cylinder), so the strips bend around it instead of running through.
+        let part = |x: f32, y: f32| -> f32 {
+            let mut off = 0.0;
+            for k in &knots {
+                let a = 1.5 * k.r;
+                let (dx, dy) = (wrap_d(x - k.x, nf), wrap_d(y - k.y, nf));
+                let r2 = (dx * dx + dy * dy).max(1.0);
+                off -= dx * (a * a / r2).min(1.0);
+            }
+            off
+        };
         let mut add = vec![0.0f32; n * n];
         let mut crev = vec![0.0f32; n * n];
         let mut lip = vec![0.0f32; n * n];
@@ -472,7 +579,7 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
                 for (x, o) in row.iter_mut().enumerate() {
                     let (u, v) = (x as f32 / nf, y as f32 / nf);
                     // Seams follow the fibres and wander a little.
-                    let xs = x as f32 + 0.45 * lane_w * fbm(u, v, 8, 3, 0.6, seed32 ^ 0x51) + 6.0 * warp.at(x as i32, y as i32) * lane_w;
+                    let xs = x as f32 + part(x as f32, y as f32) + 0.45 * lane_w * fbm(u, v, 8, 3, 0.6, seed32 ^ 0x51) + 6.0 * warp.at(x as i32, y as i32) * lane_w;
                     let lf = xs / lane_w;
                     let lane = lf.floor() as i32;
                     let across = lf - lane as f32;
@@ -501,7 +608,7 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
             }
         }
         for i in 0..n * n {
-            let k = 1.0 - smooth(0.2, 0.8, furrow[i]);
+            let k = (1.0 - smooth(0.2, 0.8, furrow[i])) * (1.0 - core[i]);
             h[i] += add[i] * k;
             edge[i] = edge[i].max(0.2 * lip[i] * k);
             furrow[i] = furrow[i].max(0.45 * crev[i] * k);
@@ -520,6 +627,8 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
     let mottle = Field::from_fn(n, |x, y| fbm(x as f32 / nf, y as f32 / nf, 8, 5, 0.6, seed32 ^ 0xC0));
     let mut albedo = vec![[0.0f32; 3]; n * n];
     let mut rough = Field::new(n, 0.0);
+    let moss = moss_cover(p, &knots, &furrow, &core, &cav, n);
+    let colony = Field::from_fn(n, |x, y| fbm(x as f32 / nf, y as f32 / nf, 48, 3, 0.6, seed32 ^ 0x3055));
     for i in 0..n * n {
         let f = furrow[i];
         let mut c = lerp3(p.col_face, p.col_furrow, smooth(0.35, 0.95, f));
@@ -528,9 +637,87 @@ pub fn grow(p: &BarkParams, n: usize) -> Material {
         // Crevices darken fully; crests lighten only a little (no pale blobs on lifted ends).
         let cv = (cav.d[i] / (0.15 * p.depth_max)).clamp(-1.0, if p.shards > 0.0 { 0.3 } else { 1.0 });
         let m = (1.0 + 0.28 * mottle.d[i] + 0.25 * tone[i] + 0.35 * cv).max(0.15) * (0.35 + 0.65 * ao.d[i]);
-        albedo[i] = [c[0] * m, c[1] * m, c[2] * m * (1.0 - 0.05 * mottle.d[i])];
-        rough.d[i] = (0.80 + 0.12 * f - 0.06 * edge[i] + 0.04 * mottle.d[i]).clamp(0.0, 1.0);
+        let mut a = [c[0] * m, c[1] * m, c[2] * m * (1.0 - 0.05 * mottle.d[i])];
+        if wood[i] > 0.0 {
+            // Exposed wood: pale, with growth rings, weathering grey toward the callus.
+            let w = p.col_wood.map(|v| v * wood[i] * (0.8 + 0.2 * mottle.d[i]));
+            a = lerp3(a, w, core[i]);
+        }
+        let mc = moss[i];
+        if mc > 0.0 {
+            let g = 0.75 + 0.5 * (0.5 + 0.5 * colony.d[i]);
+            let mo = p.col_moss.map(|v| v * g * (0.55 + 0.45 * ao.d[i]));
+            a = lerp3(a, mo, mc);
+        }
+        albedo[i] = a;
+        rough.d[i] = (0.80 + 0.12 * f - 0.06 * edge[i] + 0.04 * mottle.d[i] + 0.08 * mc - 0.1 * core[i] * (wood[i] > 0.0) as u8 as f32).clamp(0.0, 1.0);
     }
     let _ = texel;
     Material { n, size_m: p.size_m, albedo, height, rough }
+}
+
+/// An old branch scar.
+#[derive(Debug, Clone, Copy)]
+struct Knot {
+    x: f32,
+    y: f32,
+    r: f32,
+    /// A sawn or broken stub showing wood (else a dark hole).
+    cut: bool,
+    /// Tilt of the stub face.
+    tilt: f32,
+}
+
+/// Shortest signed distance on a wrapping axis of length `n`.
+#[inline]
+fn wrap_d(d: f32, n: f32) -> f32 {
+    let d = d.rem_euclid(n);
+    if d > 0.5 * n { d - n } else { d }
+}
+
+/// Where algae and moss grow: they need water, and on a trunk water comes from stemflow
+/// (rain running down in a few wandering channels), from drips off the lower lip of each
+/// branch scar, and from crevices that stay damp. Colonies spread in patches; `moss` sets
+/// how far into drier bark they reach.
+fn moss_cover(p: &BarkParams, knots: &[Knot], furrow: &[f32], core: &[f32], cav: &Field, n: usize) -> Vec<f32> {
+    if p.moss <= 0.0 {
+        return vec![0.0; n * n];
+    }
+    let nf = n as f32;
+    let seed32 = p.seed as u32;
+    let bands = p.runoff.round().max(1.0);
+    let mut out = vec![0.0f32; n * n];
+    par_rows(&mut out, n, |y, row| {
+        for (x, o) in row.iter_mut().enumerate() {
+            let (u, v) = (x as f32 / nf, y as f32 / nf);
+            // Stemflow channels wander as they run down (periodic in both axes).
+            let wob = 0.9 * fbm(u, v, 2, 3, 0.6, seed32 ^ 0x5F10);
+            let b = 0.5 + 0.5 * (std::f32::consts::TAU * (bands * u + wob)).sin();
+            let mut wet = smooth(0.35, 0.95, b) * (0.6 + 0.4 * (0.5 + 0.5 * fbm(u, v, 3, 3, 0.6, seed32 ^ 0x5F11)));
+            // Drips and trapped water below and around branch scars (+y is down the trunk).
+            for k in knots {
+                let dx = wrap_d(x as f32 - k.x, nf);
+                let dy = wrap_d(y as f32 - k.y, nf);
+                let r = (dx * dx + dy * dy).sqrt() / k.r;
+                // Water sits in the fold where the callus meets the bark, not on the stub.
+                let around = (-((r - 1.1) / 0.45).powi(2)).exp();
+                let plume = if dy > 0.0 {
+                    let w = k.r * (0.7 + dy / (5.0 * k.r));
+                    (-(dx / w).powi(2)).exp() * (-dy / (9.0 * k.r)).exp()
+                } else {
+                    0.0
+                };
+                wet = wet.max(around.max(plume));
+            }
+            let i = y * n + x;
+            let crev = smooth(0.2, 0.8, furrow[i]).max(smooth(0.0, -0.002, cav.d[i]));
+            let colonies = 0.5 + 0.5 * fbm(u, v, 6, 4, 0.6, seed32 ^ 0x3056);
+            let fine = 0.5 + 0.5 * fbm(u, v, 24, 3, 0.6, seed32 ^ 0x3057);
+            // Water decides where; crevices and colonies decide how thickly.
+            let w = wet * (0.7 + 0.3 * crev) * (0.75 + 0.5 * fine) + 0.25 * colonies * crev + 0.1 * colonies;
+            let t = 1.05 - 0.75 * p.moss.min(1.0);
+            *o = smooth(t, t + 0.15, w) * (p.moss * 8.0).min(1.0) * (1.0 - 0.85 * core[i]);
+        }
+    });
+    out
 }
