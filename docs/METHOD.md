@@ -39,3 +39,22 @@ painting, only by changing the sim.
 4. Every change goes through `ab`: the lit row first, then the bands that disagree. Paste the
    new `ab.md` rows in the PR.
 5. Keep materials tileable (`tests/grow.rs` checks seams) and deterministic per seed.
+
+## Light memory (horizon maps)
+
+`horizon.rs` stores, for every texel, how high the relief blocks the sky in a ring of
+directions (Max 1988). The surface's shadows on itself then cost two reads and a compare for
+any sun. `cargo run --release --example horizon_proof -- NAME OUTDIR` checks it against
+shadows marched at quarter-texel steps (1024x1024 tile, 65,536 texels, 12 azimuths that fall
+between baked ones). Texels wrong at a 10 / 20 / 45 degree sun:
+
+| azimuths = bytes per texel | cobblestone_square (14 mm) | bark_brown_02 (85 mm) |
+|---|---|---|
+| 4 | 11.1 / 4.2 / 1.5 % | 12.6 / 8.2 / 5.4 % |
+| 8 | 5.1 / 1.7 / 0.4 % | 7.3 / 4.1 / 2.2 % |
+| 16 | 2.3 / 0.7 / 0.2 % | 4.4 / 2.4 / 1.3 % |
+| 32 | 1.0 / 0.3 / 0.1 % | 2.5 / 1.6 / 0.8 % |
+
+It holds the surface only. Things that move over it need their own shadow (`ball_blocks` is
+the simplest case), and a changed surface needs `rebake` around the change. The bake runs on
+the CPU (10 to 13 s for 16 azimuths on 4 cores); the GPU version is next.
