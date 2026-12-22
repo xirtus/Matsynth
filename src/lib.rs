@@ -25,6 +25,7 @@ pub mod object;
 pub mod rng;
 pub mod relief_proof;
 pub mod rock;
+pub mod solid;
 pub mod stack;
 pub mod ab;
 pub mod calib;

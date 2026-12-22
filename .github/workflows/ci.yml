@@ -19,3 +19,4 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
       # A software card: proves the shader agrees with the CPU bake, says nothing about speed.
       - run: cargo run --release --features gpu --example horizon_gpu -- cobblestone_square 256
+      - run: cargo test --release --features gpu --test solid_gpu
