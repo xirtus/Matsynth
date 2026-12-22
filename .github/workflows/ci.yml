@@ -11,3 +11,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --release
       - run: cargo run --release -- gen --out out --size 256
+  gpu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      # A software card: proves the shader agrees with the CPU bake, says nothing about speed.
+      - run: cargo run --release --features gpu --example horizon_gpu -- cobblestone_square 256
