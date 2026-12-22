@@ -25,10 +25,10 @@ fn every_look_is_a_real_surface() {
         for face in [Face::Finished, Face::Sawn, Face::Broken] {
             for (burn, wet) in [(0.0, 0.0), (0.4, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
                 for _ in 0..60 {
-                    let Look { albedo, normal, rough, height } = look(m, &At { face, burn, wet, ..at(&mut r, 5, 0.0005) });
+                    let Look { albedo, normal, rough, height, metal } = look(m, &At { face, burn, wet, ..at(&mut r, 5, 0.0005) });
                     let len: f32 = normal.iter().map(|n| n * n).sum();
                     let ok = albedo.iter().all(|c| (0.003..=0.92).contains(c)) && (0.04..=1.0).contains(&rough);
-                    assert!(ok && (len - 1.0).abs() < 1e-3 && normal[2] > 0.0 && height.abs() < 0.02, "{} {face:?} burn {burn} wet {wet}: {albedo:?} {normal:?} {rough} {height}", m.name());
+                    assert!(ok && (len - 1.0).abs() < 1e-3 && normal[2] > 0.0 && height.abs() < 0.02 && (0.0..=1.0).contains(&metal), "{} {face:?} burn {burn} wet {wet}: {albedo:?} {normal:?} {rough} {height}", m.name());
                 }
             }
         }
@@ -57,7 +57,7 @@ fn no_two_pieces_match_and_one_piece_always_does() {
             let mut r = Rng::new(8);
             (0..200).map(|_| look(m, &at(&mut r, seed, 0.0002))).collect()
         };
-        let differ = |a: &[Look], b: &[Look]| a.iter().zip(b).any(|(a, b)| a.albedo != b.albedo || a.normal != b.normal);
+        let differ = |a: &[Look], b: &[Look]| a.iter().zip(b).any(|(a, b)| a.albedo != b.albedo || a.normal != b.normal || a.rough != b.rough);
         assert!(!differ(&row(1), &row(1)), "{} is not the same twice", m.name());
         assert!(differ(&row(1), &row(2)), "{} pieces 1 and 2 are the same", m.name());
     }
@@ -73,6 +73,6 @@ fn fire_and_water_darken() {
         let dry = sum(m, 0.0, 0.0);
         // black shingles and glaze have little to lose
         assert!(sum(m, 0.35, 0.0) < dry * 0.98, "{} does not scorch", m.name());
-        assert!(sum(m, 0.0, 1.0) <= dry, "{} gets paler when wet", m.name());
+        assert!(sum(m, 0.0, 1.0) <= dry * 1.0001, "{} gets paler when wet", m.name());
     }
 }

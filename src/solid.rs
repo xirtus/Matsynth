@@ -20,6 +20,9 @@
 
 type V = [f32; 3];
 
+mod fittings;
+use fittings::{carpet, felt, granite, housewrap, leather, linen, metal, porcelain, quartz, rust, stone};
+
 /// The same materials for a graphics card, WGSL without bindings: `solid_look(SolidAt) -> SolidLook`.
 /// Every name starts with `solid_` or `Solid`, so it can be pasted beside any other shader. Fill
 /// `SolidAt::tint` with [`Matter::tint`] when nobody chose a colour.
@@ -78,12 +81,42 @@ matters! {
     Tile = "tile",
     /// Glass-wool batt between the studs, pink, with its kraft paper on `+z`. `tint` is the wool.
     Batt = "batt",
+    /// Cut-pile carpet on a woven back. `tint` is the yarn.
+    Carpet = "carpet",
+    /// Plain-woven cloth: curtains, sheets, upholstery. `tint` is the yarn.
+    Linen = "linen",
+    /// Upholstery leather. `tint` is the dye.
+    Leather = "leather",
+    /// Polished granite counter. `tint` is its feldspar.
+    Granite = "granite",
+    /// Engineered quartz counter. `tint` is the resin.
+    Quartz = "quartz",
+    /// Glazed china for sanitary ware. `tint` is the glaze.
+    Porcelain = "porcelain",
+    /// Stainless steel brushed along `x`: kitchen appliances.
+    BrushedSteel = "brushed_steel",
+    /// Chrome plate: taps, handles.
+    Chrome = "chrome",
+    /// Extruded aluminium: window and door frames.
+    Aluminium = "aluminium",
+    /// Hot-rolled structural steel with its mill scale, rusting in patches.
+    MillSteel = "mill_steel",
+    /// Asphalt-saturated roofing felt.
+    Felt = "felt",
+    /// White plastic wrap under the siding. `tint` is the sheet.
+    Housewrap = "housewrap",
+    /// Split-faced veneer stone, its beds along `x`. `tint` is the stone.
+    Stone = "stone",
 }
 
 impl Matter {
     /// The number the shader knows it by.
     pub fn id(self) -> u32 {
         self as u32
+    }
+    /// Bare metal, which mirrors in its own colour instead of having one.
+    pub fn is_metal(self) -> bool {
+        matches!(self, Matter::BrushedSteel | Matter::Chrome | Matter::Aluminium | Matter::MillSteel)
     }
     /// The colour it has when nobody chooses one (linear).
     pub fn tint(self) -> V {
@@ -95,6 +128,14 @@ impl Matter {
             Matter::Shingle => [0.085, 0.078, 0.072],
             Matter::Tile => [0.80, 0.80, 0.78],
             Matter::Batt => [0.80, 0.33, 0.40],
+            Matter::Carpet => [0.42, 0.35, 0.27],
+            Matter::Linen => [0.56, 0.51, 0.43],
+            Matter::Leather => [0.21, 0.091, 0.046],
+            Matter::Granite => [0.44, 0.31, 0.235],
+            Matter::Quartz => [0.72, 0.71, 0.68],
+            Matter::Porcelain => [0.80, 0.80, 0.78],
+            Matter::Housewrap => [0.80, 0.81, 0.82],
+            Matter::Stone => [0.30, 0.255, 0.20],
             _ => [1.0; 3],
         }
     }
@@ -132,13 +173,15 @@ impl Default for At {
 /// What a point looks like.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
-    /// Linear.
+    /// Linear. For a metal, the colour of its reflection.
     pub albedo: V,
     /// The normal with the fine relief in it, same space as `At::n`.
     pub normal: V,
     pub rough: f32,
     /// Height of the relief above the face (m).
     pub height: f32,
+    /// 1 for bare metal, 0 for everything else and for rust and soot on a metal.
+    pub metal: f32,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -149,6 +192,9 @@ fn add(a: V, b: V) -> V {
 }
 fn mul(a: V, k: f32) -> V {
     a.map(|v| v * k)
+}
+fn tone(a: V, b: V) -> V {
+    [a[0] * b[0], a[1] * b[1], a[2] * b[2]]
 }
 fn dot(a: V, b: V) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -722,7 +768,8 @@ fn weather(m: Matter, a: &At, p: V, mut w: Raw) -> Raw {
         let b = (a.burn * 1.25 + 0.28 * fbm3(mul(at, 11.0)) * (a.burn * 6.0).min(1.0)).clamp(0.0, 1.0);
         let wood = matches!(m, Matter::Pine | Matter::Oak | Matter::Maple | Matter::PaintedWood | Matter::Osb);
         let paper = m == Matter::Drywall || m == Matter::Batt;
-        let mineral = matches!(m, Matter::Brick | Matter::Mortar | Matter::Concrete | Matter::Tile);
+        let mineral = matches!(m, Matter::Brick | Matter::Mortar | Matter::Concrete | Matter::Tile | Matter::Granite | Matter::Quartz | Matter::Porcelain | Matter::Stone);
+        let cloth = matches!(m, Matter::Carpet | Matter::Linen | Matter::Leather | Matter::Felt | Matter::Housewrap);
         if wood {
             // paint blisters and goes first, wood browns, then chars and splits into small blocks
             w.c = mix(w.c, mul(w.c, 0.55), ss(0.05, 0.3, b));
@@ -752,6 +799,22 @@ fn weather(m: Matter, a: &At, p: V, mut w: Raw) -> Raw {
             w.c = mix(w.c, under, gone);
             w.h -= gone * (0.000_35 + 0.000_3 * craze);
             w.r = lerp(w.r, 0.95, gone);
+        } else if m.is_metal() {
+            // straw, then blue, then dull oxide under soot
+            w.c = mix(w.c, tone(w.c, [0.95, 0.68, 0.32]), ss(0.10, 0.28, b) * 0.6);
+            w.c = mix(w.c, tone(w.c, [0.34, 0.44, 0.78]), ss(0.28, 0.46, b) * 0.7);
+            w.c = mix(w.c, [0.040, 0.036, 0.034], ss(0.45, 0.80, b));
+            w.r = lerp(w.r, 0.85, ss(0.35, 0.80, b));
+        } else if cloth {
+            // browns, blackens, shrinks into a crust
+            let crust = ss(0.40, 0.70, b);
+            let lump = fbm3(mul(at, 85.0));
+            w.c = mix(w.c, mul(w.c, 0.5), ss(0.04, 0.22, b));
+            let brown = std::array::from_fn(|k| w.c[k].min([0.055, 0.028, 0.014][k]));
+            w.c = mix(w.c, brown, ss(0.14, 0.40, b) * 0.85);
+            w.c = mix(w.c, mul([0.013, 0.012, 0.012], 1.0 + 0.5 * lump), crust);
+            w.h += crust * 0.0010 * lump;
+            w.r = lerp(w.r, 0.70, crust);
         } else {
             // asphalt runs, siding paint goes and the board turns grey
             let last = if m == Matter::Shingle { [0.012, 0.011, 0.011] } else { [0.13, 0.125, 0.12] };
@@ -763,15 +826,18 @@ fn weather(m: Matter, a: &At, p: V, mut w: Raw) -> Raw {
     if a.wet > 0.0 {
         // water in the pores darkens and deepens the colour; glaze and paint hardly take any
         let drinks = match m {
-            Matter::Tile => 0.0,
+            _ if m.is_metal() => 0.0,
+            Matter::Tile | Matter::Porcelain | Matter::Housewrap => 0.0,
+            Matter::Granite | Matter::Quartz if a.face == Face::Finished => 0.15,
+            Matter::Felt => 0.3,
             Matter::PaintedWood | Matter::FibreCement | Matter::Oak | Matter::Maple if a.face == Face::Finished => 0.15,
             Matter::Shingle => 0.5,
-            Matter::Drywall | Matter::Mortar | Matter::Concrete | Matter::Brick => 1.0,
+            Matter::Drywall | Matter::Mortar | Matter::Concrete | Matter::Brick | Matter::Stone => 1.0,
             _ => 0.8,
         };
         let k = drinks * a.wet.min(1.0);
         w.c = w.c.map(|v| lerp(v, v.powf(1.25) * 0.72, k));
-        w.r = lerp(w.r, 0.25, ss(0.6, 1.0, a.wet) * 0.8);
+        w.r = lerp(w.r, w.r.min(0.25), ss(0.6, 1.0, a.wet) * 0.8);
     }
     w
 }
@@ -823,7 +889,26 @@ fn plain(m: Matter, a: &At, p: V) -> Raw {
         Matter::Shingle => shingle(a, p, tint),
         Matter::Tile => tile(a, p, tint),
         Matter::Batt => batt(a, p, tint),
+        Matter::Carpet => carpet(a, p, tint),
+        Matter::Linen => linen(a, p, tint),
+        Matter::Leather => leather(a, p, tint),
+        Matter::Granite => granite(a, p, tint),
+        Matter::Quartz => quartz(a, p, tint),
+        Matter::Porcelain => porcelain(a, p, tint),
+        Matter::BrushedSteel | Matter::Chrome | Matter::Aluminium | Matter::MillSteel => metal(m, a, p),
+        Matter::Felt => felt(a, p),
+        Matter::Housewrap => housewrap(a, p, tint),
+        Matter::Stone => stone(a, p, tint),
     }
+}
+
+/// How much of the surface at a point is bare metal.
+fn metalness(m: Matter, a: &At) -> f32 {
+    if !m.is_metal() {
+        return 0.0;
+    }
+    let rusty = if m == Matter::MillSteel && a.face == Face::Finished { rust(a, a.p) } else { 0.0 };
+    (1.0 - rusty) * (1.0 - ss(0.35, 0.65, a.burn))
 }
 
 /// What the piece looks like at a point.
@@ -837,7 +922,7 @@ pub fn look(m: Matter, a: &At) -> Look {
     let hu = (raw(m, a, add(a.p, mul(u, e))).h - w.h) / e;
     let hv = (raw(m, a, add(a.p, mul(v, e))).h - w.h) / e;
     let n = unit3(add(a.n, add(mul(u, -hu), mul(v, -hv))));
-    Look { albedo: w.c.map(|v| v.clamp(0.003, 0.92)), normal: n, rough: w.r.clamp(0.04, 1.0), height: w.h }
+    Look { albedo: w.c.map(|v| v.clamp(0.003, 0.92)), normal: n, rough: w.r.clamp(0.04, 1.0), height: w.h, metal: metalness(m, a) }
 }
 
 fn unit3(a: V) -> V {

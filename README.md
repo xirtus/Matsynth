@@ -124,17 +124,17 @@ right scale in metres.
 
 ## Solids: materials that go all the way through
 
-A plank is wood right to its middle. `solid.rs` describes 13 building materials as functions of
+A plank is wood right to its middle. `solid.rs` describes 26 building materials as functions of
 the point *inside* a piece, so the good side, the sawn end and the snapped end all show the same
 growth rings, stones or flakes, and no two pieces match. Nothing is stored: no maps, no UVs.
 
-![Seven of the materials: 30 cm of the good side, 5 cm close up, the sawn end, the broken end](docs/solid/house.jpg)
+![Sixteen of the materials: 30 cm of the good side, the broken end, and the good side after a fire](docs/solid/house.jpg)
 
 ```rust
 use matsynth::solid::{At, Face, Matter, look};
 // p and n in the piece's own metres: x along the grain, z through it, origin in the middle
 let l = look(Matter::Pine, &At { p, n, half, seed, px, face: Face::Broken, burn: 0.4, ..At::default() });
-// l.albedo (linear), l.normal, l.rough, l.height (m)
+// l.albedo (linear), l.normal, l.rough, l.height (m), l.metal
 ```
 
 `SOLID_WGSL` is the same thing for a shader: `solid_look(SolidAt)`, no bindings.
