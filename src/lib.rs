@@ -13,6 +13,7 @@ pub mod field;
 pub mod ground;
 pub mod marks;
 pub mod masonry;
+pub mod horizon;
 pub mod light;
 pub mod material;
 pub mod mesh;
