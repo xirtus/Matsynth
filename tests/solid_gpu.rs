@@ -94,7 +94,7 @@ fn the_shader_grows_the_same_materials() {
         let (mut mean, mut off, mut tilt) = (0.0f64, 0usize, 0usize);
         for (a, g) in at.iter().zip(v.chunks_exact(stride)) {
             let c = look(m, a);
-            let d = (0..3).map(|k| (c.albedo[k] - g[k]).abs()).fold((c.rough - g[7]).abs(), f32::max);
+            let d = (0..3).map(|k| (c.albedo[k] - g[k]).abs()).fold((c.rough - g[7]).abs().max((c.metal - g[9]).abs()), f32::max);
             let dn = (0..3).map(|k| (c.normal[k] - g[4 + k]).abs()).fold(0.0, f32::max);
             mean += f64::from(d) / N as f64;
             off += usize::from(!(d < 0.002));

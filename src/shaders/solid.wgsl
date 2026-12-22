@@ -15,6 +15,19 @@ const SOLID_CONCRETE = 9u;
 const SOLID_SHINGLE = 10u;
 const SOLID_TILE = 11u;
 const SOLID_BATT = 12u;
+const SOLID_CARPET = 13u;
+const SOLID_LINEN = 14u;
+const SOLID_LEATHER = 15u;
+const SOLID_GRANITE = 16u;
+const SOLID_QUARTZ = 17u;
+const SOLID_PORCELAIN = 18u;
+const SOLID_BRUSHED_STEEL = 19u;
+const SOLID_CHROME = 20u;
+const SOLID_ALUMINIUM = 21u;
+const SOLID_MILL_STEEL = 22u;
+const SOLID_FELT = 23u;
+const SOLID_HOUSEWRAP = 24u;
+const SOLID_STONE = 25u;
 
 const SOLID_FINISHED = 0u;
 const SOLID_SAWN = 1u;
@@ -37,6 +50,7 @@ struct SolidLook {
     normal: vec3f,  // same space as the input
     rough: f32,
     height: f32,    // relief above the face, metres
+    metal: f32,     // 1 bare metal (albedo is then its reflection colour), 0 anything else
 };
 struct SolidRaw { c: vec3f, r: f32, h: f32 };
 
@@ -476,6 +490,219 @@ fn solid_siding(a: SolidAt, p: vec3f) -> SolidRaw {
     return w;
 }
 
+// ---- src/solid/fittings.rs: what a house is fitted out and wrapped with
+
+fn solid_o3(s: u32) -> vec3f { return vec3f(solid_own(s, 1), solid_own(s, 2), solid_own(s, 3)) * 50.0; }
+
+fn solid_carpet(a: SolidAt, p: vec3f) -> SolidRaw {
+    let o = solid_own(a.seed, 1) * 50.0;
+    let up = p.z + a.half_.z;
+    if (up < 0.0018) {
+        let w = solid_noise(vec3f(p.x * 900.0 + o, p.y * 160.0, 1.5)) + solid_noise(vec3f(p.x * 160.0, p.y * 900.0 + o, 4.5));
+        return SolidRaw(vec3f(0.34, 0.27, 0.175) * (1.0 + 0.16 * w), 0.95, 0.0001 * w);
+    }
+    let sway = vec2f(solid_noise(vec3f(p.x * 9.0 + o, p.y * 9.0, 2.5)), solid_noise(vec3f(p.x * 9.0, p.y * 9.0 + o, 7.5)));
+    let lean = 0.35 * (up - 0.0018);
+    let kf = solid_keep(0.0009, a.px);
+    let fuzz = vec2f(solid_noise(vec3f(p.x * 1300.0, p.y * 1300.0 + o, p.z * 300.0)), solid_noise(vec3f(p.x * 1300.0 + o, p.y * 1300.0, p.z * 300.0 + 7.5))) * kf;
+    let g = solid_grains(vec3f((p.x + sway.x * lean) * 330.0 + o + 0.30 * fuzz.x, (p.y + sway.y * lean) * 330.0 + 0.30 * fuzz.y, 0.5));
+    let k = solid_keep(0.0042, a.px);
+    let dome = solid_ss(-0.12, 0.62, g.x);
+    let sn = sin(g.z * 6.2831853); let cs = cos(g.z * 6.2831853);
+    let u = p.x * cs + p.y * sn; let v = p.y * cs - p.x * sn;
+    let twist = solid_noise(vec3f(u * 420.0 + g.w * 40.0, v * 2600.0 + p.z * 500.0, g.y * 9.0)) * kf;
+    let shade = mix(0.61, mix(0.34, 1.0, dome) * (0.84 + 0.32 * g.y) * (1.0 + 0.42 * twist), k);
+    let brushed = 1.0 + 0.10 * solid_ss(-0.3, 0.3, sway.x + 0.4 * solid_noise(vec3f(p.x * 31.0, p.y * 31.0 + o, 3.5))) - 0.05;
+    let warm = 1.0 + 0.10 * (g.w - 0.5) * k;
+    return SolidRaw(a.tint * shade * brushed * vec3f(warm, 1.0, 1.0 / warm), 1.0,
+        select(0.0004 * dome * k, 0.0012 * dome * k + 0.00016 * twist, a.n.z > 0.5));
+}
+
+fn solid_linen(a: SolidAt, p: vec3f) -> SolidRaw {
+    let o = solid_own(a.seed, 1) * 50.0;
+    let t = 0.00062;
+    let x = p.x + 0.00035 * solid_noise(vec3f(p.y * 60.0, p.x * 130.0 + o, 1.5));
+    let y = p.y + 0.00035 * solid_noise(vec3f(p.x * 60.0 + o, p.y * 130.0, 6.5));
+    let i = i32(floor(x / t)); let j = i32(floor(y / t));
+    let u = x / t - floor(x / t) - 0.5; let v = y / t - floor(y / t) - 0.5;
+    let over = ((i + j) & 1) == 0;
+    let s = i32(a.seed);
+    let warp = solid_unit(solid_hash(i, s, 61)); let weft = solid_unit(solid_hash(j, s, 67));
+    let fat_i = 0.40 + 0.09 * solid_noise(vec3f(warp * 50.0, p.y * 45.0, 2.5));
+    let fat_j = 0.40 + 0.09 * solid_noise(vec3f(weft * 50.0, p.x * 45.0, 8.5));
+    let across = select(v, u, over); let along = select(u, v, over);
+    let fat = select(fat_j, fat_i, over); let yarn = select(weft, warp, over);
+    let round_ = 1.0 - (across / fat) * (across / fat);
+    let hole = solid_ss(-0.05, 0.10, round_);
+    let up = sqrt(max(round_, 0.0)) * (1.0 - 1.6 * along * along);
+    let fibre = solid_noise(vec3f(across * 9.0 + yarn * 70.0, along * 1.5 + f32(i + 3 * j) * 1.7, 0.5));
+    let k = solid_keep(0.0013, a.px);
+    let fine = mix(0.30, 1.0, hole) * mix(0.80, 1.06, max(up, 0.0)) * (1.0 + 0.10 * fibre * hole);
+    let bands = 1.0 + 0.13 * ((warp - 0.5) + (weft - 0.5)) * solid_keep(0.0011, a.px)
+        + 0.03 * solid_noise(vec3f(p.x * 210.0 + o, p.y * 6.0, 3.5)) + 0.03 * solid_noise(vec3f(p.x * 6.0, p.y * 210.0 + o, 5.5));
+    let fold = solid_noise(vec3f(p.x * 11.0 + o, p.y * 11.0, 9.5));
+    return SolidRaw(a.tint * mix(0.86, fine, k) * bands, 0.92, 0.00011 * up * hole * k + 0.0005 * fold);
+}
+
+fn solid_leather(a: SolidAt, p: vec3f) -> SolidRaw {
+    let o = solid_own(a.seed, 1) * 50.0;
+    if (a.face != SOLID_FINISHED || a.n.z < 0.5) {
+        let f = solid_noise(vec3f(p.x * 700.0 + o, p.y * 260.0, p.z * 1900.0)) + 0.6 * solid_noise(vec3f(p.x * 300.0, p.y * 1100.0 + o, p.z * 2600.0));
+        return SolidRaw(mix(a.tint, vec3f(0.50, 0.35, 0.22), 0.55) * (1.0 + 0.14 * f), 0.98, 0.00025 * f);
+    }
+    let d = vec2f(solid_noise(vec3f(p.x * 40.0 + o, p.y * 40.0, 1.5)), solid_noise(vec3f(p.x * 40.0, p.y * 40.0 + o, 5.5)));
+    let g = solid_grains(vec3f(p.x * 620.0 + 2.2 * d.x + o, p.y * 980.0 + 2.2 * d.y, 0.5));
+    let small = solid_grains(vec3f(p.x * 1500.0 + 1.5 * d.y, p.y * 1900.0 + o, 2.5));
+    let k = solid_keep(0.0014, a.px);
+    let crease = solid_ss(0.13, 0.0, g.x);
+    let fine = solid_ss(0.12, 0.0, small.x) * solid_keep(0.0007, a.px);
+    let cloud = solid_fbm(vec3f(p.x * 13.0 + o, p.y * 13.0, 3.5));
+    let rub = solid_ss(0.15, 0.9, solid_fbm(vec3f(p.x * 8.0, p.y * 8.0 + o, 8.5)));
+    let shade = 1.0 + 0.20 * cloud - mix(0.075, 0.34 * crease + 0.10 * fine, k) + 0.10 * (g.y - 0.5) * k;
+    var c = mix(a.tint * shade, vec3f(0.42, 0.24, 0.135) * shade, 0.35 * rub * (1.0 - crease * k));
+    let line = solid_ss(0.010, 0.0, abs(solid_noise(vec3f(p.x * 26.0 + o, p.y * 7.0, 2.5)))) * solid_ss(0.45, 0.65, solid_noise(vec3f(p.x * 19.0, p.y * 19.0 + o, 6.5)));
+    c = mix(c, vec3f(0.46, 0.29, 0.18), 0.22 * line * k);
+    return SolidRaw(c, 0.48 + 0.10 * rub + 0.08 * crease, -0.00010 * crease * k - 0.000022 * fine + 0.0006 * cloud);
+}
+
+fn solid_granite(a: SolidAt, p: vec3f) -> SolidRaw {
+    let q = p + solid_o3(a.seed);
+    let bend = vec3f(solid_noise(q * 230.0), solid_noise(q * 230.0 + vec3f(31.0, 0.0, 0.0)), solid_noise(q * 230.0 + vec3f(0.0, 57.0, 0.0)));
+    let big = solid_grains(q * 175.0 + bend * 0.55);
+    let small = solid_grains(q * 430.0 + bend * 0.7);
+    let kb = solid_keep(0.0055, a.px); let ks = solid_keep(0.0023, a.px);
+    let zone = solid_noise(q * 90.0);
+    let cleave = solid_noise(vec3f(q.x * 900.0 + big.z * 30.0, (q.y + q.z) * 160.0, big.w * 9.0)) * solid_keep(0.0014, a.px);
+    let cream = vec3f(0.60, 0.53, 0.46); let grey = vec3f(0.235, 0.225, 0.215);
+    let feld = mix(a.tint, cream, 0.65 * big.z + 0.12 * zone) * (0.88 + 0.14 * zone + 0.16 * (small.z - 0.5) * ks + 0.07 * cleave);
+    var c = mix(feld, grey * (0.80 + 0.4 * big.w + 0.12 * cleave), solid_ss(0.68, 0.76, big.y) * solid_ss(0.0, 0.05, big.x));
+    let chain = solid_noise(q * 62.0) + 0.35 * solid_ss(0.22, 0.0, big.x);
+    let mica = solid_ss(0.80, 0.86, small.y + 0.40 * chain) * solid_ss(0.0, 0.10, small.x);
+    c = mix(c, vec3f(0.026, 0.025, 0.026) * (0.6 + 1.2 * small.w), mica * 0.94);
+    let far = mix(mix(mix(a.tint, cream, 0.325), grey, 0.25), vec3f(0.031, 0.030, 0.031), 0.20);
+    c = mix(far * 0.92, c, kb);
+    if (a.face == SOLID_FINISHED) { return SolidRaw(c, mix(0.07, 0.20, mica), -0.000003 * mica * ks); }
+    if (a.face == SOLID_SAWN) {
+        return SolidRaw(mix(c * 0.9, vec3f(0.36, 0.34, 0.32), 0.22), 0.62, 0.00002 * solid_noise(vec3f(q.x * 700.0, 3.5, 0.5)));
+    }
+    let step_ = (big.y - 0.5) * solid_ss(0.0, 0.25, big.x) * 0.0024 + (small.z - 0.5) * solid_ss(0.0, 0.25, small.x) * 0.0009;
+    return SolidRaw(mix(c, vec3f(0.42, 0.39, 0.36), 0.24), 0.85, step_ + 0.0018 * solid_fbm(q * 32.0));
+}
+
+fn solid_quartz(a: SolidAt, p: vec3f) -> SolidRaw {
+    let q = p + solid_o3(a.seed);
+    let g = solid_grains(q * 640.0);
+    let k = solid_keep(0.0016, a.px);
+    let inside = solid_ss(0.02, 0.30, g.x);
+    var c = a.tint * (1.0 + 0.035 * solid_fbm(q * 14.0) + 0.10 * (g.y - 0.5) * k);
+    c = mix(c, a.tint * 0.42, solid_ss(0.955, 0.965, g.z) * inside * k * 0.75);
+    c = mix(c, a.tint * 0.70, solid_ss(0.90, 0.92, g.w) * inside * k * 0.6);
+    let vein = solid_ss(0.030, 0.0, abs(solid_noise(q * 3.1) + 0.30 * solid_noise(q * 17.0)));
+    c = mix(c * mix(0.975, 1.0, k), a.tint * 0.62, 0.22 * vein);
+    if (a.face == SOLID_FINISHED) { return SolidRaw(c, 0.10, 0.0); }
+    if (a.face == SOLID_SAWN) { return SolidRaw(c * 0.96, 0.6, 0.00002 * solid_noise(vec3f(q.x * 700.0, 3.5, 0.5))); }
+    return SolidRaw(c, 0.72, 0.0016 * solid_fbm(q * 40.0) + 0.0005 * (g.y - 0.5) * inside * k);
+}
+
+fn solid_porcelain(a: SolidAt, p: vec3f) -> SolidRaw {
+    let q = p + vec3f(solid_own(a.seed, 1) * 50.0, 0.0, 0.0);
+    if (a.face == SOLID_FINISHED) {
+        let w = solid_fbm(q * 11.0);
+        return SolidRaw(a.tint * (1.0 + 0.008 * w), 0.055 + 0.01 * abs(w), 0.00005 * w);
+    }
+    let e = a.half_ - abs(p);
+    let glaze = solid_ss(0.0010, 0.0008, min(e.z, min(e.y, e.x)));
+    let shell = solid_noise(q * 46.0);
+    let sugar = solid_fbm(q * 900.0) * solid_keep(0.0011, a.px);
+    let h = select(0.0, 0.0022 * shell + 0.00014 * sin(shell * 34.0), a.face == SOLID_BROKEN);
+    return SolidRaw(mix(vec3f(0.70, 0.68, 0.635), a.tint, glaze) * (1.0 + 0.04 * sugar), mix(0.52, 0.06, glaze), (h + 0.00003 * sugar) * (1.0 - 0.7 * glaze));
+}
+
+fn solid_rust(a: SolidAt, p: vec3f) -> f32 {
+    let q = p + vec3f(solid_own(a.seed, 1), solid_own(a.seed, 2), 0.0) * 50.0;
+    let edge = solid_ss(0.010, 0.0, solid_edge_near(a, p));
+    return solid_ss(0.34, 0.72, solid_fbm(q * 15.0) + 0.35 * solid_noise(q * 160.0) + 0.30 * edge + 0.5 * (solid_own(a.seed, 3) - 0.5));
+}
+fn solid_metal(a: SolidAt, p: vec3f) -> SolidRaw {
+    let o = solid_own(a.seed, 1) * 50.0;
+    let cloud = solid_fbm(vec3f(p.x * 7.0 + o, p.y * 7.0, p.z * 7.0));
+    if (a.face != SOLID_FINISHED) {
+        let c = select(vec3f(0.53, 0.52, 0.50), vec3f(0.86, 0.87, 0.88), a.matter == SOLID_ALUMINIUM);
+        if (a.face == SOLID_SAWN) {
+            let d = p.x + p.y + p.z;
+            let s = solid_noise(vec3f(d * 900.0, 1.5, o)) + 0.5 * solid_noise(vec3f(d * 2300.0, 4.5, o));
+            return SolidRaw(c * (0.96 + 0.04 * s), 0.34, 0.000016 * s * solid_keep(0.0011, a.px));
+        }
+        let g = solid_grains((p + vec3f(o, 0.0, 0.0)) * 900.0);
+        return SolidRaw(c * (0.55 + 0.3 * g.y), 0.68, (0.00035 * solid_ss(0.0, 0.5, g.x) + 0.0003 * (g.z - 0.5)) * solid_keep(0.0011, a.px) + 0.0012 * cloud);
+    }
+    switch a.matter {
+        case 19u: {
+            let k = solid_keep(0.0006, a.px);
+            let s = solid_noise(vec3f(p.x * 7.0 + o, p.y * 3600.0, p.z * 3600.0)) + 0.8 * solid_noise(vec3f(p.x * 23.0, p.y * 7300.0 + o, p.z * 7300.0)) * solid_keep(0.0004, a.px);
+            let broad = solid_noise(vec3f(p.x * 2.5, p.y * 420.0 + o, p.z * 420.0));
+            return SolidRaw(vec3f(0.555, 0.545, 0.525) * (1.0 + 0.045 * s * k + 0.025 * broad), 0.29 + 0.03 * cloud, 0.000005 * s * k);
+        }
+        case 20u: { return SolidRaw(vec3f(0.55, 0.556, 0.554), 0.045 + 0.02 * solid_ss(0.1, 0.9, cloud), 0.0); }
+        case 21u: {
+            let s = solid_noise(vec3f(p.x * 0.8 + o, p.y * 900.0, p.z * 900.0));
+            return SolidRaw(vec3f(0.84, 0.85, 0.86) * (1.0 + 0.02 * s + 0.02 * cloud), 0.36 + 0.04 * cloud, 0.000006 * s * solid_keep(0.0014, a.px));
+        }
+        default: {
+            let r = solid_rust(a, p);
+            let grit = solid_fbm(p * 620.0 + vec3f(o, 0.0, 0.0)) * solid_keep(0.0016, a.px);
+            let flake = solid_noise(p * 75.0 + vec3f(0.0, o, 0.0));
+            let scale = vec3f(0.150, 0.155, 0.170) * (1.0 + 0.22 * cloud + 0.10 * flake);
+            let red = mix(vec3f(0.205, 0.075, 0.028), vec3f(0.095, 0.036, 0.020), solid_ss(-0.4, 0.5, flake)) * (1.0 + 0.30 * grit);
+            return SolidRaw(mix(scale, red, r), mix(0.46 + 0.06 * cloud, 0.95, r), r * (0.00008 + 0.00009 * grit) + 0.00002 * flake);
+        }
+    }
+}
+
+fn solid_felt(a: SolidAt, p: vec3f) -> SolidRaw {
+    let o = solid_own(a.seed, 1) * 50.0;
+    let f = solid_noise(vec3f(p.x * 500.0 + o, p.y * 1500.0, p.z * 2200.0)) + 0.7 * solid_noise(vec3f(p.x * 1700.0, p.y * 420.0 + o, p.z * 2200.0));
+    let k = solid_keep(0.0011, a.px);
+    let crepe = solid_noise(vec3f(p.x * 5.0 + o, p.y * 70.0, 2.5));
+    let dust = solid_ss(0.0, 0.9, solid_fbm(vec3f(p.x * 6.0, p.y * 6.0 + o, 5.5)));
+    let c = mix(vec3f(0.021, 0.020, 0.019) * (1.0 + 0.32 * f * k), vec3f(0.10, 0.092, 0.080), 0.16 * dust);
+    return SolidRaw(c, 0.88, 0.000035 * f * k + 0.00030 * crepe + select(0.0, 0.0006, a.face == SOLID_BROKEN) * f);
+}
+
+fn solid_housewrap(a: SolidAt, p: vec3f) -> SolidRaw {
+    let o = solid_own(a.seed, 1) * 50.0;
+    let w = p.xy + 0.004 * vec2f(solid_noise(vec3f(p.x * 90.0 + o, p.y * 90.0, 1.5)), solid_noise(vec3f(p.x * 90.0, p.y * 90.0 + o, 4.5)));
+    let t1 = 1.0 - min(abs(solid_noise(vec3f(w.x * 190.0 + o, w.y * 190.0, 2.5)) * 5.0), 1.0);
+    let t2 = 1.0 - min(abs(solid_noise(vec3f(w.x * 520.0, w.y * 520.0 + o, 6.5)) * 5.0), 1.0);
+    let web = 0.6 * t1 * solid_keep(0.003, a.px) + 0.5 * t2 * solid_keep(0.0012, a.px);
+    let cloud = solid_fbm(vec3f(p.x * 45.0 + o, p.y * 45.0, 7.5));
+    let skew = vec2f(p.x + 0.3 * p.y, p.y - 0.2 * p.x);
+    let f1 = 1.0 - min(abs(solid_noise(vec3f(skew.x * 2.0 + o, skew.y * 17.0, 3.5)) * 5.0), 1.0);
+    let f2 = 1.0 - min(abs(solid_noise(vec3f(skew.x * 13.0, skew.y * 1.7 + o, 5.5)) * 5.0), 1.0);
+    let fold = max(f1, f2);
+    return SolidRaw(a.tint * (0.95 + 0.05 * web + 0.025 * cloud), 0.42, 0.000012 * web + 0.0008 * fold * fold + select(0.0, 0.0006, a.face == SOLID_BROKEN) * t1);
+}
+
+fn solid_stone(a: SolidAt, p: vec3f) -> SolidRaw {
+    let s = a.seed;
+    let q = p + solid_o3(s);
+    let base = a.tint * mix(0.72, 1.28, solid_own(s, 5)) * mix(vec3f(1.18, 1.0, 0.78), vec3f(0.90, 1.0, 1.12), solid_own(s, 4));
+    let lift = q.y + 0.006 * solid_noise(q * 14.0) + 0.10 * (solid_own(s, 6) - 0.5) * q.x;
+    let bed = solid_noise(vec3f(q.x * 4.0, lift * 95.0, q.z * 4.0)) + 0.5 * solid_noise(vec3f(q.x * 9.0, lift * 260.0, q.z * 9.0));
+    let cloud = solid_fbm(q * 21.0);
+    let sand = solid_grains(q * 1050.0);
+    let ks = solid_keep(0.0010, a.px);
+    var c = base * (1.0 + 0.17 * bed + 0.20 * cloud + 0.34 * (sand.y - 0.5) * ks);
+    c = mix(c, vec3f(0.30, 0.155, 0.062), 0.34 * solid_ss(0.25, 0.95, cloud + 0.5 * bed));
+    if (a.face == SOLID_SAWN) { return SolidRaw(c * 1.05, 0.80, 0.00003 * solid_noise(vec3f(q.x * 600.0, 2.5, 0.5))); }
+    let chip = solid_grains(vec3f(q.x * 38.0, lift * 80.0, q.z * 38.0) + vec3f(cloud, bed, 0.0) * 0.35);
+    let h = 0.0042 * cloud + 0.0011 * bed + 0.0042 * (chip.y - 0.5) * solid_ss(0.0, 0.22, chip.x) + 0.00016 * (sand.x - 0.3) * ks
+        + 0.00025 * solid_fbm(q * 260.0) * solid_keep(0.003, a.px);
+    if (a.face == SOLID_FINISHED) { c *= 1.0 - 0.22 * solid_ss(0.0, -0.0045, h); }
+    return SolidRaw(c, 0.93, h);
+}
+
+fn solid_is_metal(m: u32) -> bool { return m >= SOLID_BRUSHED_STEEL && m <= SOLID_MILL_STEEL; }
 fn solid_plain(a: SolidAt, p: vec3f) -> SolidRaw {
     let bare = a.face != SOLID_FINISHED;
     switch a.matter {
@@ -497,7 +724,17 @@ fn solid_plain(a: SolidAt, p: vec3f) -> SolidRaw {
         case 9u: { return solid_concrete(a, p); }
         case 10u: { return solid_shingle(a, p); }
         case 11u: { return solid_tile(a, p); }
-        default: { return solid_batt(a, p); }
+        case 12u: { return solid_batt(a, p); }
+        case 13u: { return solid_carpet(a, p); }
+        case 14u: { return solid_linen(a, p); }
+        case 15u: { return solid_leather(a, p); }
+        case 16u: { return solid_granite(a, p); }
+        case 17u: { return solid_quartz(a, p); }
+        case 18u: { return solid_porcelain(a, p); }
+        case 19u, 20u, 21u, 22u: { return solid_metal(a, p); }
+        case 23u: { return solid_felt(a, p); }
+        case 24u: { return solid_housewrap(a, p); }
+        default: { return solid_stone(a, p); }
     }
 }
 
@@ -518,7 +755,8 @@ fn solid_weather(a: SolidAt, p: vec3f, w0: SolidRaw) -> SolidRaw {
             w.c = mix(w.c, vec3f(0.30, 0.29, 0.28), solid_ss(0.94, 1.0, b) * solid_ss(0.2, 0.7, solid_noise(at * 70.0)) * 0.35);
             w.h += char_ * (0.0016 * solid_ss(0.0, 0.35, g.x) - 0.0010);
             w.r = mix(w.r, 0.55, char_ * (1.0 - split));
-        } else if (m == SOLID_BRICK || m == SOLID_MORTAR || m == SOLID_CONCRETE || m == SOLID_TILE) {
+        } else if (m == SOLID_BRICK || m == SOLID_MORTAR || m == SOLID_CONCRETE || m == SOLID_TILE
+            || m == SOLID_GRANITE || m == SOLID_QUARTZ || m == SOLID_PORCELAIN || m == SOLID_STONE) {
             w.c = mix(w.c, vec3f(0.018, 0.017, 0.016), solid_ss(0.1, 0.8, b) * 0.88);
             w.r = mix(w.r, 0.95, solid_ss(0.1, 0.5, b));
         } else if (m == SOLID_DRYWALL || m == SOLID_BATT) {
@@ -535,6 +773,19 @@ fn solid_weather(a: SolidAt, p: vec3f, w0: SolidRaw) -> SolidRaw {
             w.c = mix(w.c, under, gone);
             w.h -= gone * (0.00035 + 0.0003 * craze);
             w.r = mix(w.r, 0.95, gone);
+        } else if (solid_is_metal(m)) {
+            w.c = mix(w.c, w.c * vec3f(0.95, 0.68, 0.32), solid_ss(0.10, 0.28, b) * 0.6);
+            w.c = mix(w.c, w.c * vec3f(0.34, 0.44, 0.78), solid_ss(0.28, 0.46, b) * 0.7);
+            w.c = mix(w.c, vec3f(0.040, 0.036, 0.034), solid_ss(0.45, 0.80, b));
+            w.r = mix(w.r, 0.85, solid_ss(0.35, 0.80, b));
+        } else if (m == SOLID_CARPET || m == SOLID_LINEN || m == SOLID_LEATHER || m == SOLID_FELT || m == SOLID_HOUSEWRAP) {
+            let crust = solid_ss(0.40, 0.70, b);
+            let lump = solid_fbm(at * 85.0);
+            w.c = mix(w.c, w.c * 0.5, solid_ss(0.04, 0.22, b));
+            w.c = mix(w.c, min(w.c, vec3f(0.055, 0.028, 0.014)), solid_ss(0.14, 0.40, b) * 0.85);
+            w.c = mix(w.c, vec3f(0.013, 0.012, 0.012) * (1.0 + 0.5 * lump), crust);
+            w.h += crust * 0.0010 * lump;
+            w.r = mix(w.r, 0.70, crust);
         } else {
             let tar = m == SOLID_SHINGLE;
             w.c = mix(w.c, vec3f(0.045, 0.030, 0.022), solid_ss(0.1, 0.45, b));
@@ -546,17 +797,27 @@ fn solid_weather(a: SolidAt, p: vec3f, w0: SolidRaw) -> SolidRaw {
         var drinks = 0.8;
         let sealed = a.face == SOLID_FINISHED && m >= SOLID_OAK && m <= SOLID_FIBRE_CEMENT;
         if (sealed) { drinks = 0.15; }
-        if (m == SOLID_TILE) { drinks = 0.0; }
+        if (m == SOLID_TILE || m == SOLID_PORCELAIN || m == SOLID_HOUSEWRAP || solid_is_metal(m)) { drinks = 0.0; }
+        if ((m == SOLID_GRANITE || m == SOLID_QUARTZ) && a.face == SOLID_FINISHED) { drinks = 0.15; }
+        if (m == SOLID_FELT) { drinks = 0.3; }
+        if (m == SOLID_STONE) { drinks = 1.0; }
         if (m == SOLID_SHINGLE) { drinks = 0.5; }
         if (m >= SOLID_DRYWALL && m <= SOLID_CONCRETE) { drinks = 1.0; }
         w.c = mix(w.c, pow(max(w.c, vec3f(0.0)), vec3f(1.25)) * 0.72, drinks * min(a.wet, 1.0));
-        w.r = mix(w.r, 0.25, solid_ss(0.6, 1.0, a.wet) * 0.8);
+        w.r = mix(w.r, min(w.r, 0.25), solid_ss(0.6, 1.0, a.wet) * 0.8);
     }
     return w;
 }
 
 // Colour, roughness and height without the normal: a third of the cost of solid_look.
 fn solid_raw(a: SolidAt, p: vec3f) -> SolidRaw { return solid_weather(a, p, solid_plain(a, p)); }
+
+fn solid_metalness(a: SolidAt) -> f32 {
+    if (!solid_is_metal(a.matter)) { return 0.0; }
+    var rusty = 0.0;
+    if (a.matter == SOLID_MILL_STEEL && a.face == SOLID_FINISHED) { rusty = solid_rust(a, a.p); }
+    return (1.0 - rusty) * (1.0 - solid_ss(0.35, 0.65, a.burn));
+}
 
 fn solid_look(a: SolidAt) -> SolidLook {
     let w = solid_raw(a, a.p);
@@ -566,5 +827,5 @@ fn solid_look(a: SolidAt) -> SolidLook {
     let v = cross(a.n, u);
     let hu = (solid_raw(a, a.p + u * e).h - w.h) / e;
     let hv = (solid_raw(a, a.p + v * e).h - w.h) / e;
-    return SolidLook(clamp(w.c, vec3f(0.003), vec3f(0.92)), normalize(a.n - u * hu - v * hv), clamp(w.r, 0.04, 1.0), w.h);
+    return SolidLook(clamp(w.c, vec3f(0.003), vec3f(0.92)), normalize(a.n - u * hu - v * hv), clamp(w.r, 0.04, 1.0), w.h, solid_metalness(a));
 }
