@@ -14,6 +14,8 @@ pub mod ground;
 pub mod marks;
 pub mod masonry;
 pub mod horizon;
+#[cfg(feature = "gpu")]
+pub mod horizon_gpu;
 pub mod light;
 pub mod material;
 pub mod mesh;

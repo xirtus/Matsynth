@@ -14,6 +14,19 @@ exclude = ["docs/"]
 
 [dependencies]
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+wgpu = { version = "30.0.2", optional = true }
+bytemuck = { version = "1.25.2", features = ["derive"], optional = true }
+
+[features]
+# Light memory baked on the graphics card (`horizon_gpu`). Off by default: the generators need no GPU.
+gpu = ["dep:wgpu", "dep:bytemuck"]
+
+[dev-dependencies]
+pollster = "1.0.1"
+
+[[example]]
+name = "horizon_gpu"
+required-features = ["gpu"]
 
 [[bin]]
 name = "matsynth"

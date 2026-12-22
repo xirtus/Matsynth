@@ -56,5 +56,10 @@ between baked ones). Texels wrong at a 10 / 20 / 45 degree sun:
 | 32 | 1.0 / 0.3 / 0.1 % | 2.5 / 1.6 / 0.8 % |
 
 It holds the surface only. Things that move over it need their own shadow (`ball_blocks` is
-the simplest case), and a changed surface needs `rebake` around the change. The bake runs on
-the CPU (10 to 13 s for 16 azimuths on 4 cores); the GPU version is next.
+the simplest case), and a changed surface needs `rebake` around the change.
+
+The CPU bake takes 10 to 13 s for 16 azimuths on 4 cores. `horizon_gpu.rs` (feature `gpu`) runs
+the same march as a compute shader, for the whole tile or only around a change, and
+`HORIZON_SUN_WGSL` is the reader for any shader. `cargo run --release --features gpu --example
+horizon_gpu -- NAME SIZE` checks it against the CPU and times it; on a software card at
+512x512 no byte differs by more than 1 of 255 on setts or bark.
