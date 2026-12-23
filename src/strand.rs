@@ -50,15 +50,17 @@ pub struct Fuzz {
     pub rise: f32,
     /// How much they curl.
     pub curl: f32,
+    /// How strongly they gather into wisps: 0 each for itself, 1 almost one.
+    pub clump: f32,
 }
 
 impl Fuzz {
     /// Coarse goat hair: few, long, stiff.
-    pub const GOAT: Fuzz = Fuzz { dense: 420_000.0, long: [0.004, 0.018], r: 0.000028, rise: 0.40, curl: 0.55 };
+    pub const GOAT: Fuzz = Fuzz { dense: 420_000.0, long: [0.004, 0.018], r: 0.000028, rise: 0.40, curl: 0.55, clump: 0.25 };
     /// Woollen yarn, woven.
-    pub const WOOL: Fuzz = Fuzz { dense: 2_400_000.0, long: [0.0015, 0.007], r: 0.000011, rise: 0.40, curl: 1.4 };
+    pub const WOOL: Fuzz = Fuzz { dense: 2_400_000.0, long: [0.0015, 0.007], r: 0.000011, rise: 0.40, curl: 1.4, clump: 0.35 };
     /// The tangle on felt.
-    pub const FELT: Fuzz = Fuzz { dense: 2_600_000.0, long: [0.003, 0.012], r: 0.000013, rise: 0.22, curl: 2.2 };
+    pub const FELT: Fuzz = Fuzz { dense: 2_600_000.0, long: [0.003, 0.012], r: 0.000013, rise: 0.30, curl: 2.0, clump: 0.7 };
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -84,20 +86,48 @@ fn walk(rng: &mut Rng, root: V, mut az: f32, mut el: f32, long: f32, curl: f32, 
 pub fn fuzz(f: &Fuzz, size: [f32; 2], seed: u64, top: &dyn Fn(f32, f32) -> f32) -> Vec<Strand> {
     let mut rng = Rng::new(seed);
     let n = (f.dense * size[0] * size[1]).round().max(1.0) as usize;
-    (0..n)
+    let mut hairs: Vec<Strand> = (0..n)
         .map(|_| {
             let (x, z) = ((rng.f() - 0.5) * size[0], (rng.f() - 0.5) * size[1]);
             let t = rng.f();
             let long = f.long[0] + (f.long[1] - f.long[0]) * t * t;
             let el = (f.rise * (0.4 + 1.2 * rng.f())).min(1.0) * 1.35;
             let az = rng.f() * TAU;
-            let at = walk(&mut rng, [x, 0.0, z], az, el, long, f.curl, 1.0 - f.rise, 10);
-            let base = top(x, z);
-            // lying parts follow the cloth, free ends leave it
-            let at = at.iter().map(|p| [p[0], p[1] + base.max(top(p[0], p[2])), p[2]]).collect();
-            Strand { at, r: f.r * (0.7 + 0.6 * rng.f()), tone: rng.f() }
+            Strand { at: walk(&mut rng, [x, 0.0, z], az, el, long, f.curl, 1.0 - f.rise, 10), r: f.r * (0.7 + 0.6 * rng.f()), tone: rng.f() }
         })
-        .collect()
+        .collect();
+    // wisps of wisps: first large and tight, then small and loose
+    clump(&mut hairs, 40, 0.85 * f.clump);
+    clump(&mut hairs, 8, 0.55 * f.clump);
+    for h in &mut hairs {
+        let base = top(h.at[0][0], h.at[0][2]);
+        // lying parts follow the cloth, free ends leave it
+        for p in &mut h.at {
+            p[1] += base.max(top(p[0], p[2]));
+        }
+    }
+    hairs
+}
+
+/// Draws hairs towards the nearest of every `each`th hair, more so towards the tip. One hair in
+/// eight stays a stray.
+fn clump(hairs: &mut [Strand], each: usize, pull: f32) {
+    let guides: Vec<Vec<V>> = hairs.iter().step_by(each).map(|h| h.at.clone()).collect();
+    if guides.len() < 2 || pull <= 0.0 {
+        return;
+    }
+    for (i, h) in hairs.iter_mut().enumerate() {
+        if i % 8 == 3 {
+            continue;
+        }
+        let far = |g: &[V]| (g[0][0] - h.at[0][0]).powi(2) + (g[0][2] - h.at[0][2]).powi(2);
+        let Some(g) = guides.iter().min_by(|a, b| far(a).total_cmp(&far(b))) else { return };
+        let last = h.at.len() - 1;
+        for (k, p) in h.at.iter_mut().enumerate() {
+            let w = pull * (k as f32 / last as f32).powf(0.7);
+            *p = std::array::from_fn(|q| p[q] + (g[k][q] - p[q]) * w);
+        }
+    }
 }
 
 /// The two cut ends of one knot of pile, rooted at the origin, `pitch` metres apart from its

@@ -421,6 +421,25 @@ fn felted(c: &Cloth, a: &Spot) -> Raw {
     let base = mix(c.dye[1], c.dye[0], cloud);
     let far = mix(base, c.dye[2], c.odd * 0.6);
     let mut out = Raw { c: far, h: lay, open: 0.88, cover: 1.0, along: [std::f32::consts::FRAC_1_SQRT_2; 2], thread: 0 };
+    let mut base = base;
+    // The hairs mat in locks: wisps a finger's breadth long that swirl, cross and sink into each
+    // other, small ones over large ones, with dark pits between.
+    for l in 0..2 {
+        let cell = [0.015, 0.0065][l];
+        let r = [0.00065, 0.00024][l];
+        let kl = keep(r * 3.0, a.px);
+        if kl > 0.0 {
+            let p = [(u + 0.0016 * noise([u * 210.0, v * 210.0, s + 12.0])) / cell + s, (v + 0.0016 * noise([u * 210.0, v * 210.0, s + 17.0])) / cell - s];
+            let (z, t, _) = strewn(p, [8, 9][l], r / cell, 400 + 50 * l as i32);
+            let up = if z >= 0.0 { z.min(1.0) } else { 0.0 };
+            let tone = if z >= 0.0 { 0.86 + 0.24 * t } else { 0.82 };
+            base = mul(base, 1.0 + kl * (tone - 0.96));
+            out.c = mul(out.c, 1.0 + kl * (tone - 0.96));
+            out.h += kl * r * [0.16, 0.34][l] * (up - 0.5);
+            out.open += kl * (0.10 * up - 0.07);
+        }
+    }
+    let pit = out.open;
     let k = keep(c.fibre * 5.0, a.px);
     let kb = keep(c.fibre * 22.0, a.px);
     if kb > 0.0 {
@@ -450,7 +469,7 @@ fn felted(c: &Cloth, a: &Spot) -> Raw {
         }
         out.c = mix(out.c, deep, k);
         out.h += k * h;
-        out.open = lerp(out.open, open, k);
+        out.open = lerp(pit, open * pit / 0.88, k);
         out.along = dir;
     }
     out
