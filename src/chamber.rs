@@ -235,7 +235,7 @@ pub fn false_door(b: &mut Bas, [x, y]: P) {
 
 /// What somebody brings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Gift {
+pub(crate) enum Gift {
     /// A tray with loaves held up, a goose hanging from the other hand.
     Bread,
     /// A tall basket on the head, lotus in the hand.
@@ -247,7 +247,7 @@ enum Gift {
 }
 
 /// Somebody who walks to the door; 126 units wide, like every [`Person`].
-fn bearer(b: &mut Bas, gift: Gift) {
+pub(crate) fn bearer(b: &mut Bas, gift: Gift) {
     let woman = Person {
         skin: earth::PALE,
         head: Head::Woman,
@@ -303,7 +303,7 @@ fn bearer(b: &mut Bas, gift: Gift) {
 
 /// A boat of papyrus or cedar with its crew, 260 units long, the water line at y 120; it goes to the
 /// left. With the wind of the north it goes up the river under sail, down again it is rowed.
-fn boat(b: &mut Bas, sail: bool) {
+pub(crate) fn boat(b: &mut Bas, sail: bool) {
     let man = |b: &mut Bas, x: f32, k: f32, foot: f32, p: Person| {
         let at = b.place();
         let scale = at.scale * k;
@@ -363,7 +363,7 @@ fn boat(b: &mut Bas, sail: bool) {
 }
 
 /// The river with fish and lotus, from `at`, `wide` by `high` metres.
-fn river(b: &mut Bas, [x, y]: P, wide: f32, high: f32, seed: u64) {
+pub(crate) fn river(b: &mut Bas, [x, y]: P, wide: f32, high: f32, seed: u64) {
     let old = (b.rise, b.round);
     b.figure();
     (b.rise, b.round) = (0.0010, 0.004);

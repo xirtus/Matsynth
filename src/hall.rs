@@ -11,13 +11,13 @@ use std::f32::consts::TAU;
 /// Width and height of a wall of the hall, metres.
 pub const SIZE: P = [10.0, 5.0];
 
-fn dot(b: &mut Bas, c: P, r: f32) {
+pub(crate) fn dot(b: &mut Bas, c: P, r: f32) {
     b.shape(&arc(c, r, 0.0, TAU), earth::GLOW);
 }
-fn ring(b: &mut Bas, c: P, r: f32, wide: f32) {
+pub(crate) fn ring(b: &mut Bas, c: P, r: f32, wide: f32) {
     b.band(&arc(c, r, 0.0, TAU), wide, earth::GOLD);
 }
-fn star(b: &mut Bas, c: P, r: f32) {
+pub(crate) fn star(b: &mut Bas, c: P, r: f32) {
     dot(b, c, r);
     for k in 0..8 {
         let a = k as f32 * TAU / 8.0;
@@ -26,7 +26,7 @@ fn star(b: &mut Bas, c: P, r: f32) {
 }
 
 /// The double wire with cut corners round a wall.
-fn frame(b: &mut Bas) {
+pub(crate) fn frame(b: &mut Bas) {
     b.figure();
     for (m, w) in [(0.09, 0.016), (0.135, 0.007)] {
         let (l, t, r, f, c) = (m, m, SIZE[0] - m, SIZE[1] - m, 0.26);
@@ -35,7 +35,7 @@ fn frame(b: &mut Bas) {
 }
 
 /// The river of stars over a wall, down to `low` at its foot.
-fn heaven(b: &mut Bas, seed: u64, low: f32) {
+pub(crate) fn heaven(b: &mut Bas, seed: u64, low: f32) {
     let mut dice = crate::rng::Rng::new(seed);
     b.figure();
     for _ in 0..5200 {
@@ -49,7 +49,7 @@ fn heaven(b: &mut Bas, seed: u64, low: f32) {
 }
 
 /// The hunter in the sky, whose belt the pyramids copy, `r` from his middle to his head.
-fn hunter(b: &mut Bas, c: P, r: f32) {
+pub(crate) fn hunter(b: &mut Bas, c: P, r: f32) {
     let on = |x: f32, y: f32| [c[0] + x * r, c[1] + y * r];
     let stars = [(-0.42, -0.72, 1.3), (0.40, -0.62, 0.9), (-0.17, 0.05, 1.0), (0.0, 0.0, 1.0), (0.17, -0.07, 0.8), (-0.30, 0.78, 0.8), (0.46, 0.70, 1.4), (0.02, -1.0, 0.6)];
     b.figure();
@@ -68,7 +68,7 @@ fn hunter(b: &mut Bas, c: P, r: f32) {
 }
 
 /// A row of waves that curl over to the right between `l` and `r`; `high` is a wave's height.
-fn surf(b: &mut Bas, l: f32, r: f32, y: f32, high: f32) {
+pub(crate) fn surf(b: &mut Bas, l: f32, r: f32, y: f32, high: f32) {
     let n = ((r - l) / (high * 1.55)).round() as i32;
     let pitch = (r - l) / n as f32;
     b.figure();
@@ -86,7 +86,7 @@ fn surf(b: &mut Bas, l: f32, r: f32, y: f32, high: f32) {
 
 /// The city of rings from above: land and water by turns, a straight way in from the sea, and a
 /// pyramid in the middle.
-fn city(b: &mut Bas, c: P, r: f32) {
+pub(crate) fn city(b: &mut Bas, c: P, r: f32) {
     let old = (b.rise, b.round);
     let mut dice = crate::rng::Rng::new(77);
     let lands = [(0.72f32, 0.98f32, 46), (0.40, 0.60, 28)];
@@ -162,7 +162,7 @@ fn city(b: &mut Bas, c: P, r: f32) {
 }
 
 /// A ship of the builders, 100 units from stem to stern, that leaves for the stars.
-fn ship(b: &mut Bas, crew: usize) {
+pub(crate) fn ship(b: &mut Bas, crew: usize) {
     let k = b.place().scale;
     let old = (b.rise, b.round);
     b.figure();
@@ -193,7 +193,7 @@ fn ship(b: &mut Bas, crew: usize) {
 
 /// What stands in the drowned city.
 #[derive(Clone, Copy)]
-enum Ruin {
+pub(crate) enum Ruin {
     Steps,
     Gate,
     Needle,
@@ -201,7 +201,7 @@ enum Ruin {
 }
 
 /// A building of the drowned city that has sunk at `at` and leans, `k` metres to the unit.
-fn ruin(b: &mut Bas, what: Ruin, at: P, k: f32, lean: f32) {
+pub(crate) fn ruin(b: &mut Bas, what: Ruin, at: P, k: f32, lean: f32) {
     let (s, c) = lean.sin_cos();
     let on = |[x, y]: P| [at[0] + k * (x * c - y * s), at[1] + k * (x * s + y * c)];
     let old = (b.rise, b.round);
@@ -275,7 +275,7 @@ fn within(edge: &[P], [x, y]: P) -> bool {
 
 /// The lion on its plinth as it was first, before a king gave it his own face. Looks left, 210
 /// units wide, its paws at y 100.
-fn lion(b: &mut Bas) {
+pub(crate) fn lion(b: &mut Bas) {
     let k = b.place().scale;
     let old = (b.rise, b.round);
     let line = 0.0085 / k;
@@ -335,7 +335,7 @@ fn lion(b: &mut Bas) {
 }
 
 /// The wheel of ages: the sky turns once in twenty-six thousand years, and its hand shows when.
-fn wheel(b: &mut Bas, c: P, r: f32) {
+pub(crate) fn wheel(b: &mut Bas, c: P, r: f32) {
     b.figure();
     b.shape(&arc(c, r, 0.0, TAU), earth::GREY);
     b.figure();
@@ -371,7 +371,7 @@ fn wheel(b: &mut Bas, c: P, r: f32) {
 }
 
 /// The room under the lion: hexagon cells on one wire.
-fn cells(b: &mut Bas, c: P, r: f32, words: &str) {
+pub(crate) fn cells(b: &mut Bas, c: P, r: f32, words: &str) {
     b.figure();
     let n = words.len() as i32;
     for (i, what) in words.chars().enumerate() {

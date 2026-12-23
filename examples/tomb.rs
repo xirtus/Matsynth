@@ -153,9 +153,32 @@ fn main() {
         }
         "judgement" => matsynth::tomb::judgement(),
         "west" => matsynth::chamber::west(),
+        "gate" => {
+            // painted for a king, and kept dark and dry
+            wall.age = 0.22;
+            wall.seed = 11 + value("--number").map_or(0, |n| n.parse::<u32>().expect("0 to 5"));
+            matsynth::passage::stretch(wall.seed as usize - 11)
+        }
+        "room-end" | "room-long" | "room-back" | "night" => {
+            wall = Wall { age: 0.20, ground: [0.60, 0.36, 0.10], seed: 31 + what.len() as u32, ..wall };
+            match what {
+                "room-end" => matsynth::passage::room_end(),
+                "night" => matsynth::passage::night(),
+                _ => matsynth::passage::room_long(what == "room-back"),
+            }
+        }
         "hall-west" => {
             wall = Wall::granite();
             matsynth::hall::west()
+        }
+        "ages" | "coming" | "pillar" | "sky" => {
+            wall = Wall { seed: 50 + what.len() as u32, ..Wall::granite() };
+            match what {
+                "ages" => matsynth::clock::ages(),
+                "coming" => matsynth::clock::coming(),
+                "pillar" => matsynth::clock::pillar(),
+                _ => matsynth::clock::sky(),
+            }
         }
         "engine" => {
             wall = Wall::granite();
@@ -170,7 +193,7 @@ fn main() {
             }
             b
         }
-        _ => panic!("signs, judgement, west, engine or letters"),
+        _ => panic!("signs, judgement, west, hall-west, gate, room-end, room-long, room-back, night, ages, coming, pillar, sky, engine or letters"),
     };
     let from = std::time::Instant::now();
     let (page, glow) = bas.carve_lit(&wall, step);
