@@ -500,7 +500,7 @@ pub fn angel(s: &mut Sketch, head: &Head, d: &Dress, wing: [V; 3], hands: Hands,
 }
 
 /// One wing, raised, with its shoulder at 0, 0.
-fn feathers(s: &mut Sketch, c: [V; 3]) {
+pub(crate) fn feathers(s: &mut Sketch, c: [V; 3]) {
     s.group();
     let n = 9;
     // long feathers, one lying over the next

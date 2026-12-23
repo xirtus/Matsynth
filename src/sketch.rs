@@ -50,6 +50,10 @@ enum Op {
     /// `soft` 0 is a brush line, more is shade that wide; `side` keeps it to one side of the line.
     Line { pts: Vec<P>, wide: Vec<f32>, dark: f32, soft: bool, side: f32 },
     Cut { pts: Vec<P>, wide: f32 },
+    /// A line of gold.
+    Gild { pts: Vec<P>, wide: Vec<f32> },
+    /// What follows stays inside this outline.
+    Mask(Option<Vec<P>>),
     /// Many pieces in one outline, broken like crazy paving with cells of `cell`.
     Crazy { edge: Vec<P>, cell: P, hues: Vec<V>, lead: f32 },
 }
@@ -321,6 +325,20 @@ impl Sketch {
         let pts = self.put(&path(d));
         self.ops.push(Op::Cut { pts, wide: self.lead });
     }
+    /// A line of gold leaf, or of silver stain on glass.
+    pub fn gild(&mut self, pts: &[P], wide: f32) {
+        let wide = vec![wide * self.frame().scale(); pts.len()];
+        let pts = self.put(pts);
+        self.ops.push(Op::Gild { pts, wide });
+    }
+    /// Draws something that ends at an outline, as a picture ends at its frame.
+    pub fn within<T>(&mut self, edge: &[P], what: impl FnOnce(&mut Self) -> T) -> T {
+        let edge = self.put(edge);
+        self.ops.push(Op::Mask(Some(edge)));
+        let out = what(self);
+        self.ops.push(Op::Mask(None));
+        out
+    }
     /// How many shapes and lines there are.
     pub fn strokes(&self) -> usize {
         self.ops.len()
@@ -330,6 +348,24 @@ impl Sketch {
     /// texel; row 0 is the foot. `albedo` is the light it lets through, `metal` is 1 on lead,
     /// `height` the relief of lead and glass in metres.
     pub fn glaze(&self, wide: f32, step: f32) -> Page {
+        self.make(wide, step, |bed, q, p, edge, lead| {
+            if lead > 0.0 {
+                let r = (lead.min(1.0) * std::f32::consts::FRAC_PI_2).sin();
+                let grey = 0.055 + 0.035 * noise([p[0] * 0.9, p[1] * 0.9, 3.0]);
+                Dot { albedo: [grey, grey, grey * 1.08], rough: 0.62, metal: 1.0, height: 0.0035 * r, cover: 1.0 }
+            } else {
+                bed.pane(q, p, edge)
+            }
+        })
+    }
+
+    /// Puts the drawing down on plaster: pigment, dark outlines where the leads would be, and gold
+    /// leaf for [`hue::GOLD`] and [`hue::LEMON`]. A page as [`Self::glaze`] makes it.
+    pub fn fresco(&self, wide: f32, step: f32) -> Page {
+        self.make(wide, step, |bed, q, p, edge, lead| bed.wall(q, p, edge, lead))
+    }
+
+    fn make(&self, wide: f32, step: f32, look: impl Fn(&Bed, usize, P, f32, f32) -> Dot + Sync) -> Page {
         const FINE: usize = 2;
         let size = [(wide / step).round() as usize, (wide / step * self.size[1] / self.size[0]).round() as usize];
         let (w, h) = (size[0] * FINE, size[1] * FINE);
@@ -347,13 +383,7 @@ impl Sketch {
                     let (x, y) = (i * FINE + n % FINE, (size[1] - 1 - j) * FINE + n / FINE);
                     let q = y * w + x;
                     let p = [x as f32 / k, y as f32 / k];
-                    let d = if lead[q] > 0.0 {
-                        let r = (lead[q].min(1.0) * std::f32::consts::FRAC_PI_2).sin();
-                        let grey = 0.055 + 0.035 * noise([p[0] * 0.9, p[1] * 0.9, 3.0]);
-                        Dot { albedo: [grey, grey, grey * 1.08], rough: 0.62, metal: 1.0, height: 0.0035 * r, cover: 1.0 }
-                    } else {
-                        bed.pane(q, p, edge[q] / k)
-                    };
+                    let d = look(&bed, q, p, edge[q] / k, lead[q]);
                     for c in 0..3 {
                         sum.albedo[c] += d.albedo[c];
                     }
@@ -381,6 +411,9 @@ struct Bed {
     ink: Vec<f32>,
     matt: Vec<f32>,
     cut: Vec<f32>,
+    /// Which frame each sample lies in, and the frame drawn in now (0 is none).
+    mask: Vec<u32>,
+    frame: u32,
     /// Half width of the lead of each piece, in samples.
     lead: Vec<f32>,
 }
@@ -388,13 +421,37 @@ struct Bed {
 impl Bed {
     fn new(w: usize, h: usize, k: f32) -> Self {
         let n = w * h;
-        Self { w, h, k, piece: vec![0; n], group: vec![0; n], hue: vec![[0.0; 3]; n], ink: vec![0.0; n], matt: vec![0.0; n], cut: vec![0.0; n], lead: vec![0.0] }
+        Self { w, h, k, piece: vec![0; n], group: vec![0; n], hue: vec![[0.0; 3]; n], ink: vec![0.0; n], matt: vec![0.0; n], cut: vec![0.0; n], mask: vec![0; n], frame: 0, lead: vec![0.0] }
     }
 
     fn lay(&mut self, ops: &[Op]) {
-        let mut group = 0u32;
+        let (mut group, mut masks) = (0u32, 0u32);
+        let mut frames: Vec<&Vec<P>> = Vec::new();
         for op in ops {
             match op {
+                Op::Mask(edge) => {
+                    match edge {
+                        Some(edge) => frames.push(edge),
+                        None => drop(frames.pop()),
+                    }
+                    // a frame in a frame shows only what lies in both
+                    self.frame = 0;
+                    let from = if edge.is_some() { frames.len() - 1 } else { 0 };
+                    if edge.is_some() && from > 0 {
+                        self.frame = masks;
+                    }
+                    for edge in &frames[from..] {
+                        masks += 1;
+                        self.scan(edge, |b, q| b.mask[q] = masks);
+                        self.frame = masks;
+                    }
+                }
+                Op::Gild { pts, wide } => self.along(pts, wide, |b, q, d, r, _| {
+                    if d < r * 0.5 && b.piece[q] > 0 {
+                        b.hue[q] = hue::GOLD;
+                        (b.ink[q], b.matt[q]) = (0.0, 0.0);
+                    }
+                }),
                 Op::Group => group += 1,
                 Op::Fill { edge, hue, lead, wash } => {
                     let id = self.lead.len() as u32;
@@ -492,6 +549,9 @@ impl Bed {
                 if wind != 0 {
                     let (a, b) = ((cross[c].0 - 0.5).ceil().max(0.0) as usize, (cross[c + 1].0 - 0.5).ceil().clamp(0.0, self.w as f32) as usize);
                     for x in a..b {
+                        if self.frame > 0 && self.mask[y * self.w + x] != self.frame {
+                            continue;
+                        }
                         what(self, y * self.w + x);
                     }
                 }
@@ -538,8 +598,9 @@ impl Bed {
         for (i, (d, t, s)) in near.into_iter().enumerate() {
             let n = (t as usize).min(wide.len() - 2);
             let r = lerp(wide[n], wide[n + 1], t - n as f32) * k;
-            if d < r + 1.0 {
-                what(self, (x0[1] + i / wide_box) * self.w + x0[0] + i % wide_box, d, r.max(1e-3), s);
+            let q = (x0[1] + i / wide_box) * self.w + x0[0] + i % wide_box;
+            if d < r + 1.0 && (self.frame == 0 || self.mask[q] == self.frame) {
+                what(self, q, d, r.max(1e-3), s);
             }
         }
     }
@@ -598,6 +659,42 @@ impl Bed {
             c[k] *= lerp(1.0, 0.025, ink);
         }
         Dot { albedo: c, rough: 0.08 + 0.5 * matt.max(ink), metal: 0.0, height: 0.0006 * streak, cover: 1.0 }
+    }
+
+    /// Paint and gold on plaster.
+    fn wall(&self, q: usize, p: P, edge: f32, lead: f32) -> Dot {
+        if self.piece[q] == 0 {
+            return Dot::default();
+        }
+        let hue = self.hue[q];
+        let gold = hue == hue::GOLD || hue == hue::LEMON;
+        let brush = 0.6 * noise([p[0] * 0.34, p[1] * 0.20, 2.0]) + 0.4 * noise([p[0] * 1.3, p[1] * 1.1, 12.0]) - 0.5;
+        let cloud = fbm3([p[0] * 0.022, p[1] * 0.022, 5.0]);
+        let rim = 0.30 * (1.0 - ss(0.0, 2.2, edge));
+        let matt = 1.0 - (1.0 - self.matt[q]) * (1.0 - rim);
+        let ink = self.ink[q].min(1.0).max(ss(0.30, 0.55, lead));
+        let grey = (hue[0] + hue[1] + hue[2]) / 3.0;
+        let mut c = [0, 1, 2].map(|k| {
+            // earths and stone colours are never as clear as glass; shadows keep their colour
+            let c = lerp(hue[k], grey, 0.07) * 0.86 + 0.010;
+            c * (0.90 + 0.20 * brush + 0.40 * (cloud - 0.5)) * lerp(1.12, 0.22, matt.clamp(0.0, 1.0))
+        });
+        let mut metal = 0.0;
+        if gold {
+            let leaf = 0.86 + 0.30 * noise([(p[0] / 7.0).floor(), (p[1] / 7.0).floor(), 8.0]) - 0.16 * brush;
+            c = [0.95, 0.66, 0.28].map(|c| c * leaf * lerp(1.0, 0.40, matt.clamp(0.0, 1.0)));
+            metal = 1.0;
+        }
+        for (k, dark) in [0.028, 0.017, 0.013].iter().enumerate() {
+            c[k] = lerp(c[k], *dark, ink * 0.94);
+        }
+        metal *= 1.0 - ink;
+        // where the paint has gone, lime shows
+        let worn = ss(0.735, 0.80, fbm3([p[0] * 0.055, p[1] * 0.055, 21.0]) + 0.10 * noise([p[0] * 0.7, p[1] * 0.7, 6.0]));
+        let lime = [0.55, 0.48, 0.36];
+        let c = [0, 1, 2].map(|k| lerp(c[k], lime[k], 0.75 * worn));
+        metal *= 1.0 - worn;
+        Dot { albedo: c, rough: lerp(0.86, 0.34, metal), metal, height: 0.0006 * metal + 0.0004 * (1.0 - worn), cover: 1.0 }
     }
 }
 
