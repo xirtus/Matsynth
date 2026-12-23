@@ -34,10 +34,10 @@ fn cloth_dyes(c: Cloth, uv: vec2f, width: f32, seed: u32) -> ClothDyes {
     let b = c.weft;
     if (c.draft == 1) {
         let h = solid_hash(i32(seed), 5, 91);
-        if (h % 5u < 3u) { return ClothDyes(a, a, b); }
+        if (h % 5u < 2u) { return ClothDyes(a, a, b); }
         let w = select(0.65, width, width > 0.0);
         let x = abs(fract(uv.x / w) - mix(0.30, 0.70, solid_unit(cloth_rol(h, 9u)))) * w;
-        let n = mix(0.018, 0.045, solid_unit(cloth_rol(h, 17u)));
+        let n = mix(0.018, 0.060, solid_unit(cloth_rol(h, 17u)));
         let pale = mix(SAND, BONE, solid_unit(cloth_rol(h, 23u)) * 0.6);
         if (x < n) { return ClothDyes(pale, pale, b); }
         if (x < n + 0.010) { return ClothDyes(pale, a, b); }

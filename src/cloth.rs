@@ -80,7 +80,7 @@ const BASE: Cloth = Cloth { bind: Bind::Plain, draft: Draft::Solid, felt: false,
 pub const CLOTHS: [(&str, Cloth); 8] = [
     // Roof and walls of a Bedouin tent: two-ply goat hair off the spindle, so close in the warp that
     // the weft cannot be seen.
-    ("goat hair", Cloth { draft: Draft::Tent, pitch: [0.00165, 0.0036], yarn: [0.0021, 0.0019], crimp: 1.0, plies: 2.0, twist: 150.0, hand: 0.9, fibre: 0.00008, nap: 0.55, gaps: 0.05, dye: [[0.030, 0.022, 0.017], [0.026, 0.019, 0.015], [0.30, 0.24, 0.17]], odd: 0.07, sheen: 0.10, through: 0.05, ..BASE }),
+    ("goat hair", Cloth { draft: Draft::Tent, pitch: [0.00165, 0.0036], yarn: [0.0021, 0.0019], crimp: 1.0, plies: 2.0, twist: 150.0, hand: 0.9, fibre: 0.00008, nap: 0.55, gaps: 0.012, dye: [[0.030, 0.022, 0.017], [0.026, 0.019, 0.015], [0.30, 0.24, 0.17]], odd: 0.07, sheen: 0.10, through: 0.035, ..BASE }),
     ("sadu", Cloth { draft: Draft::Sadu, pitch: [0.0013, 0.0032], yarn: [0.00165, 0.0015], crimp: 1.0, plies: 2.0, twist: 230.0, hand: 0.6, fibre: 0.000032, nap: 0.35, dye: [[0.27, 0.022, 0.018], [0.05, 0.035, 0.028], [0.55, 0.40, 0.30]], odd: 0.03, sheen: 0.22, through: 0.04, ..BASE }),
     // The other way about: the wefts are beaten down until the warp is gone.
     ("kilim", Cloth { draft: Draft::Bands, pitch: [0.0034, 0.0012], yarn: [0.0015, 0.0016], crimp: 0.0, plies: 2.0, twist: 260.0, hand: 0.6, fibre: 0.00003, nap: 0.3, dye: [[0.45, 0.38, 0.27], [0.27, 0.030, 0.022], [0.5, 0.36, 0.27]], odd: 0.03, sheen: 0.22, through: 0.04, ..BASE }),
@@ -166,12 +166,12 @@ pub(crate) fn dyes(c: &Cloth, uv: P, width: f32, seed: u32) -> [V; 3] {
         Draft::Tent => {
             // most strips are plain; some carry a pair of pale stripes with checked edges
             let h = hash(seed as i32, 5, 91);
-            if h % 5 < 3 {
+            if h % 5 < 2 {
                 return [a, a, b];
             }
             let w = if width > 0.0 { width } else { 0.65 };
             let x = (uv[0].rem_euclid(w) / w - lerp(0.30, 0.70, unit(h.rotate_left(9)))).abs() * w;
-            let n = lerp(0.018, 0.045, unit(h.rotate_left(17)));
+            let n = lerp(0.018, 0.060, unit(h.rotate_left(17)));
             let pale = mix(SAND, BONE, unit(h.rotate_left(23)) * 0.6);
             if x < n { [pale, pale, b] } else if x < n + 0.010 { [pale, a, b] } else { [a, a, b] }
         }
