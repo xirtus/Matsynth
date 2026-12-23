@@ -279,6 +279,25 @@ let vault = compose(&web, Ground::Night).paint(0.01);         // `web` as for th
 the sky, `--example mural -- sheet.png angels day` the ceilings. It all runs on the CPU while a level
 is made; the game reads finished texels.
 
+## Picture windows after a cartoon
+
+German workshops of the nineteenth century painted their windows from a *cartoon*, a full-size
+drawing in light and shadow. `cartoon.rs` works the same way. For every dot you say how much light
+falls there, which piece it belongs to, which way it faces and how far off it is; any renderer can
+give that. `leaded` cuts the glass, with the extra leads hidden in the dark of the folds, lays on
+the paint in brush strokes and stipple, stains brocade in silver yellow, and joins it all with lead
+and iron bars. Nobody leads between fingers, so it does not either.
+
+![Two stations of the cross, painted by `cartoon`](docs/cartoon/stations.jpg)
+
+The people above are Foreplay's own, posed and draped by its `foreplay-tableau` crate.
+`script.rs` writes the captions: black letter from strokes of a broad pen, and Roman numerals.
+
+```rust
+use matsynth::cartoon::{Cartoon, Glass, Mark};
+let window = Cartoon { size, marks, glass: vec![Glass::default(), ruby], step: 0.0003, bars: vec![0.48], lead: 0.0065 }.leaded();
+```
+
 ## Whole objects: grown and baked (experimental)
 
 `object.rs` grows a material over a whole mesh and bakes lighting-like terms into its UV

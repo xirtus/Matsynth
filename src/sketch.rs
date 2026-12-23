@@ -731,7 +731,7 @@ impl Bed {
 }
 
 /// Distance in samples to the nearest place where `on` is above 0.
-fn distance(on: &[f32], w: usize, h: usize) -> Vec<f32> {
+pub(crate) fn distance(on: &[f32], w: usize, h: usize) -> Vec<f32> {
     // two sweeps over offsets to the nearest lead
     let far = 1e6f32;
     let mut o: Vec<P> = on.iter().map(|v| if *v > 0.0 { [0.0; 2] } else { [far; 2] }).collect();
