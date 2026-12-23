@@ -298,6 +298,33 @@ use matsynth::cartoon::{Cartoon, Glass, Mark};
 let window = Cartoon { size, marks, glass: vec![Glass::default(), ruby], step: 0.0003, bars: vec![0.48], lead: 0.0065 }.leaded();
 ```
 
+## Painted reliefs: Egypt, and what was there before
+
+`bas.rs` is a wall under a chisel. Closed shapes swell from their edges like bodies, raised from the
+ground or sunk into it; then come grooves, pigments with their brushwork, and what the centuries took
+away: flakes, dust, cracks and lost plaster. Nothing is an image, so a wall can be carved at any
+size.
+
+![A king is led before Osiris](docs/tomb/judgement.jpg)
+
+`signs.rs` holds 87 hieroglyphs with the numbers of Gardiner's list, in our own drawing. Texts are
+typed the usual way, `M23-X1:R4-X8-Q1:D4`, and set in lines or columns, with rings round the names of
+kings. `tomb.rs` draws people and gods after the old canon of eighteen squares, with crests, borders,
+thrones and offering tables.
+
+`lost.rs` is invented: black granite with inlays of gold and lines that shine (`Bas::carve_lit` gives
+the light as a page of its own). Its script is a real cipher, so a game can hide words in it: the
+break in the ring and the core inside give the letter, and `lost::read` turns them back.
+
+![The engine room of builders nobody remembers](docs/tomb/engine.jpg)
+
+```sh
+cargo run --release --example tomb -- judgement wall.png --step 0.001
+cargo run --release --example tomb -- engine engine.png
+cargo run --release --example tomb -- signs signs.png     # every hieroglyph
+cargo run --release --example tomb -- letters letters.png # the alphabet of the invented script
+```
+
 ## Whole objects: grown and baked (experimental)
 
 `object.rs` grows a material over a whole mesh and bakes lighting-like terms into its UV
