@@ -36,6 +36,7 @@ pub mod carpet;
 pub mod carve;
 pub mod cloth;
 pub mod pile;
+pub mod hide;
 pub mod strand;
 pub mod ceiling;
 pub mod fit;

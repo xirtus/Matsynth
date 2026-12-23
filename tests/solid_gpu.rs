@@ -4,7 +4,7 @@
 use matsynth::rng::Rng;
 use matsynth::cloth::{self, Spot};
 use matsynth::earth::{self, EARTH_WGSL, Earth, Here};
-use matsynth::pile;
+use matsynth::{hide, pile};
 use matsynth::solid::{At, Face, Matter, SOLID_WGSL, TOOLS_WGSL, look};
 use wgpu::util::DeviceExt;
 
@@ -276,6 +276,41 @@ fn the_shader_brushes_the_same_velvet() {
         let near = (0..3).all(|k| (s.way[k] - g[k]).abs() < 0.01 && (f[k] - g[4 + k]).abs() < 0.02 * (0.05 + f[k])) && (s.tone - g[3]).abs() < 0.01 && (s.height - g[7]).abs() < 0.00002;
         off += usize::from(!near);
     }
+    println!("off at {off} of {N}");
+    assert!(off < N / 50);
+}
+
+const HIDE_MAIN: &str = "
+struct HideAsk { p: vec3f, px: f32, seed: u32, wear: f32, kind: u32, a: f32 };
+struct HideSaid { tone: f32, height: f32, rough: f32, a: f32 };
+@group(0) @binding(0) var<storage, read> points: array<HideAsk>;
+@group(0) @binding(1) var<storage, read_write> seen: array<HideSaid>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+    if (id.x < arrayLength(&points)) {
+        let p = points[id.x];
+        let s = hide_skin(hide_kind(p.kind), p.p, p.seed, p.px, p.wear);
+        seen[id.x] = HideSaid(s.tone, s.height, s.rough, 0.0);
+    }
+}";
+
+#[test]
+fn the_shader_tans_the_same_hide() {
+    let card = Card::new(format!("{TOOLS_WGSL}\n{}\n{HIDE_MAIN}", hide::hide_wgsl()));
+    let mut r = Rng::new(12);
+    let ask: Vec<([f32; 3], f32, u32, f32, usize)> = (0..N).map(|i| (std::array::from_fn(|_| r.range(-0.8, 0.8)), [0.00005, 0.0003, 0.001, 0.004][i / 4 % 4], (r.f() * 1e9) as u32, r.f(), i % hide::HIDES.len())).collect();
+    let mut bytes: Vec<u8> = vec![];
+    for (p, px, seed, wear, kind) in &ask {
+        p.iter().chain([px]).for_each(|x| bytes.extend(x.to_ne_bytes()));
+        bytes.extend(seed.to_ne_bytes());
+        bytes.extend(wear.to_ne_bytes());
+        bytes.extend((*kind as u32).to_ne_bytes());
+        bytes.extend([0; 4]);
+    }
+    let g = card.run(&bytes, (N * 16) as u64);
+    let off = ask.iter().zip(g.chunks_exact(4)).filter(|((p, px, seed, wear, kind), g)| {
+        let s = hide::skin(&hide::HIDES[*kind].1, *p, *seed, *px, *wear);
+        (s.tone - g[0]).abs() > 0.02 || (s.height - g[1]).abs() > 0.000008 || (s.rough - g[2]).abs() > 0.01
+    }).count();
     println!("off at {off} of {N}");
     assert!(off < N / 50);
 }

@@ -222,6 +222,14 @@ let out = glance(&c, dye.map(|d| d * s.tone), s.way, n, to_eye, to_light); // ti
 
 `pile_wgsl()` is the same for a shader; a test holds the two together.
 
+## Leather and seat cloth
+
+`hide.rs` is a skin with a grain: pads with creases between them, finer pads inside, wrinkles where it
+has been sat upon. `HIDES` has seat leather, old leather, vinyl and smooth calf, and `skin(&hide, p,
+seed, px, wear)` gives tone, height and roughness at a place in the space of the piece, so nothing needs
+unwrapping. `hide_wgsl()` is the same for a shader. The coarse hopsack of car seats is the cloth
+`"seat cloth"` in `cloth.rs`; set its `dye` to the colour of the car.
+
 ## Carpets: tied knot by knot
 
 `carpet.rs` designs a carpet for its size and ties it, one dye to the knot: Persian `Medallion` and

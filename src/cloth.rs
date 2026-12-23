@@ -77,7 +77,7 @@ pub struct Cloth {
 const BASE: Cloth = Cloth { bind: Bind::Plain, draft: Draft::Solid, felt: false, pitch: [0.0005, 0.0005], yarn: [0.00042, 0.00042], crimp: 0.5, plies: 1.0, twist: 700.0, hand: 0.3, fibre: 0.00002, nap: 0.1, gaps: 0.0, dye: [[0.55, 0.50, 0.40]; 3], odd: 0.0, sheen: 0.10, through: 0.15 };
 
 /// Cloths ready to use. The order is the number the shader knows them by: add at the end only.
-pub const CLOTHS: [(&str, Cloth); 8] = [
+pub const CLOTHS: [(&str, Cloth); 9] = [
     // Roof and walls of a Bedouin tent: two-ply goat hair off the spindle, so close in the warp that
     // the weft cannot be seen.
     ("goat hair", Cloth { draft: Draft::Tent, pitch: [0.00165, 0.0036], yarn: [0.0021, 0.0019], crimp: 1.0, plies: 2.0, twist: 150.0, hand: 0.9, fibre: 0.00008, nap: 0.55, gaps: 0.012, dye: [[0.030, 0.022, 0.017], [0.026, 0.019, 0.015], [0.30, 0.24, 0.17]], odd: 0.07, sheen: 0.10, through: 0.035, ..BASE }),
@@ -89,6 +89,8 @@ pub const CLOTHS: [(&str, Cloth); 8] = [
     ("wool twill", Cloth { bind: Bind::Twill, pitch: [0.0009, 0.00095], yarn: [0.00095, 0.00095], twist: 480.0, hand: 0.35, fibre: 0.000025, nap: 0.8, dye: [[0.055, 0.060, 0.075], [0.20, 0.20, 0.21], [0.38, 0.36, 0.33]], odd: 0.06, sheen: 0.30, through: 0.05, ..BASE }),
     ("felt", Cloth { felt: true, pitch: [0.004, 0.004], fibre: 0.00003, nap: 1.0, dye: [[0.36, 0.30, 0.22], [0.22, 0.17, 0.12], [0.62, 0.55, 0.44]], odd: 0.18, sheen: 0.35, through: 0.03, ..BASE }),
     ("sateen", Cloth { bind: Bind::Satin, pitch: [0.00028, 0.0004], yarn: [0.00031, 0.00031], twist: 900.0, hand: 0.05, nap: 0.0, dye: [[0.42, 0.035, 0.055], [0.38, 0.03, 0.05], [0.5, 0.06, 0.08]], sheen: 0.04, through: 0.08, ..BASE }),
+    // Coarse hopsack of a car seat of the seventies and eighties: thick pale yarns over dark ones.
+    ("seat cloth", Cloth { pitch: [0.0024, 0.0021], yarn: [0.0024, 0.0022], crimp: 0.45, plies: 2.0, twist: 190.0, hand: 0.35, fibre: 0.00003, nap: 0.30, dye: [[0.055, 0.075, 0.115], [0.16, 0.20, 0.27], [0.30, 0.34, 0.40]], odd: 0.05, sheen: 0.12, through: 0.02, ..BASE }),
 ];
 
 /// A cloth by name.
