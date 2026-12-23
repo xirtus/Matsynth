@@ -210,13 +210,13 @@ impl Room {
     }
 }
 
-struct Scroll {
-    c: P,
-    r: f32,
+pub(crate) struct Scroll {
+    pub c: P,
+    pub r: f32,
     /// Where the stem comes in, and which way round it goes.
-    start: f32,
-    turn: f32,
-    from: usize,
+    pub start: f32,
+    pub turn: f32,
+    pub from: usize,
 }
 
 struct Dice(u32, u32);
@@ -239,6 +239,12 @@ pub fn grow(web: &Web, style: Style) -> Mural {
         _ => m.vines(&mut dice),
     }
     m
+}
+
+/// Only the scrolls that would fill an outline, none smaller than `least`, for other crafts.
+pub(crate) fn scrolls(web: &Web, least: f32) -> Vec<Scroll> {
+    let m = Mural { web: web.clone(), style: Style::Carved, marks: Vec::new() };
+    m.scrolls(&Room::new(web), least, &mut Dice(web.seed, 0))
 }
 
 impl Mural {
@@ -265,9 +271,9 @@ impl Mural {
     }
 
     /// Scrolls packed into the panel, each touching the one it grew from.
-    fn scrolls(&self, room: &Room, dice: &mut Dice) -> Vec<Scroll> {
+    fn scrolls(&self, room: &Room, least: f32, dice: &mut Dice) -> Vec<Scroll> {
         let free = |c: P, r: f32| room.at(c) - self.style.border() - 0.03 >= r;
-        let (most, least) = (0.50f32, if self.style == Style::Carved { 0.055 } else { 0.085f32 });
+        let most = 0.50f32;
         // the first sits as low as it fits
         let (lo, hi) = self.web.bounds();
         let mut first = None;
@@ -321,7 +327,7 @@ impl Mural {
 
     fn vines(&mut self, dice: &mut Dice) {
         let room = Room::new(&self.web);
-        let all = self.scrolls(&room, dice);
+        let all = self.scrolls(&room, if self.style == Style::Carved { 0.055 } else { 0.085 }, dice);
         let gilt = self.style == Style::Gilded;
         let stem = if gilt { LEAF } else { GREEN };
         let line = if gilt { 0.0035 } else { 0.0050 };
@@ -849,7 +855,7 @@ mod tests {
             let m = Mural { web: web.clone(), style: Style::Vine, marks: Vec::new() };
             let room = Room::new(&web);
             let web_border = m.style.border();
-            let all = m.scrolls(&room, &mut Dice(seed, 0));
+            let all = m.scrolls(&room, 0.085, &mut Dice(seed, 0));
             assert!(all.len() >= 8, "{} scrolls", all.len());
             for (k, s) in all.iter().enumerate() {
                 assert!(room.at(s.c) >= web_border + s.r, "seed {seed}: scroll {k} runs into the border");

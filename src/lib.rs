@@ -32,6 +32,7 @@ pub mod stack;
 pub mod ab;
 pub mod calib;
 pub mod cards;
+pub mod carpet;
 pub mod carve;
 pub mod fit;
 pub mod preset;
