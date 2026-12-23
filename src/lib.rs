@@ -45,6 +45,10 @@ pub mod hide;
 pub mod strand;
 pub mod ceiling;
 pub mod chamber;
+/// The dressed halls of the adventure in the Great Pyramid.
+pub mod passage;
+/// The other walls of the hidden hall: what the machine does.
+pub mod clock;
 pub mod fit;
 pub mod people;
 pub mod preset;

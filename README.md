@@ -325,6 +325,18 @@ cargo run --release --example tomb -- signs signs.png     # every hieroglyph
 cargo run --release --example tomb -- letters letters.png # the alphabet of the invented script
 ```
 
+`passage.rs` and `clock.rs` dress the invented rooms of the Giza adventure: six painted gates (colour,
+number, sign), a king's room that repeats the signs in another order, and a hall whose walls explain a
+clock of ages.
+
+![The gate of the jackal](docs/tomb/gate.jpg)
+![Six ages, each with the rings that call it](docs/tomb/ages.jpg)
+
+```
+cargo run --release --example tomb -- gate gate.png --number 2
+cargo run --release --example tomb -- ages ages.png   # also room-end room-long room-back night coming pillar sky
+```
+
 ## Whole objects: grown and baked (experimental)
 
 `object.rs` grows a material over a whole mesh and bakes lighting-like terms into its UV
