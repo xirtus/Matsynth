@@ -4,6 +4,7 @@
 use matsynth::rng::Rng;
 use matsynth::cloth::{self, Spot};
 use matsynth::earth::{self, EARTH_WGSL, Earth, Here};
+use matsynth::pile;
 use matsynth::solid::{At, Face, Matter, SOLID_WGSL, TOOLS_WGSL, look};
 use wgpu::util::DeviceExt;
 
@@ -224,4 +225,57 @@ fn the_shader_weaves_the_same_cloth() {
         }
     }
     assert!(bad.is_empty(), "the shader and the Rust disagree on {bad:?}");
+}
+
+const PILE_MAIN: &str = "
+struct PileAsk { p: vec3f, px: f32, n: vec3f, seed: u32, brush: vec3f, kind: u32, v: vec3f, a: f32, l: vec3f, b: f32 };
+struct PileSaid { way: vec3f, tone: f32, light: vec3f, height: f32 };
+@group(0) @binding(0) var<storage, read> points: array<PileAsk>;
+@group(0) @binding(1) var<storage, read_write> seen: array<PileSaid>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+    if (id.x < arrayLength(&points)) {
+        let p = points[id.x];
+        let c = pile_kind(p.kind);
+        let s = pile_stand(c, p.p, p.n, p.brush, p.seed, p.px);
+        seen[id.x] = PileSaid(s.way, s.tone, pile_glance(c, vec3f(0.30, 0.02, 0.06), s.way, p.n, p.v, p.l), s.height);
+    }
+}";
+
+#[test]
+fn the_shader_brushes_the_same_velvet() {
+    let card = Card::new(format!("{TOOLS_WGSL}\n{}\n{PILE_MAIN}", pile::pile_wgsl()));
+    let mut r = Rng::new(8);
+    let dir = |r: &mut Rng| {
+        let v: [f32; 3] = std::array::from_fn(|_| r.range(-1.0, 1.0));
+        let l = v.iter().map(|x| x * x).sum::<f32>().sqrt().max(0.01);
+        v.map(|x| x / l)
+    };
+    let ask: Vec<_> = (0..N).map(|i| {
+        let n = dir(&mut r);
+        // both on the outer side
+        let mut out = || { let d = dir(&mut r); let k = (0..3).map(|k| d[k] * n[k]).sum::<f32>(); if k < 0.0 { d.map(|x| -x) } else { d } };
+        let (v, l) = (out(), out());
+        let p: [f32; 3] = std::array::from_fn(|_| r.range(-0.8, 0.8));
+        (i % pile::PILES.len(), p, [0.00004f32, 0.0002, 0.001, 0.004][i / 4 % 4], n, (r.f() * 1e9) as u32, v, l)
+    }).collect();
+    let mut bytes: Vec<u8> = vec![];
+    for (kind, p, px, n, seed, v, l) in &ask {
+        let mut put = |a: &[f32; 3], w: [u8; 4]| { a.iter().for_each(|x| bytes.extend(x.to_ne_bytes())); bytes.extend(w) };
+        put(p, px.to_ne_bytes());
+        put(n, seed.to_ne_bytes());
+        put(&[0.0, -1.0, 0.0], (*kind as u32).to_ne_bytes());
+        put(v, [0; 4]);
+        put(l, [0; 4]);
+    }
+    let g = card.run(&bytes, (N * 32) as u64);
+    let mut off = 0;
+    for ((kind, p, px, n, seed, v, l), g) in ask.iter().zip(g.chunks_exact(8)) {
+        let c = &pile::PILES[*kind].1;
+        let s = pile::stand(c, *p, *n, [0.0, -1.0, 0.0], *seed, *px);
+        let f = pile::glance(c, [0.30, 0.02, 0.06], s.way, *n, *v, *l);
+        let near = (0..3).all(|k| (s.way[k] - g[k]).abs() < 0.01 && (f[k] - g[4 + k]).abs() < 0.02 * (0.05 + f[k])) && (s.tone - g[3]).abs() < 0.01 && (s.height - g[7]).abs() < 0.00002;
+        off += usize::from(!near);
+    }
+    println!("off at {off} of {N}");
+    assert!(off < N / 50);
 }

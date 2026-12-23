@@ -205,6 +205,23 @@ let frieze = Band::Balls.cut(0.14, 3.0, seed, 0.004); // 14 cm wide, 3 m long
 `cargo run --release --example wall -- wall.png` cuts a whole bay of a church, and `--example vault
 -- wall.png --view wall` stands in front of it.
 
+## Velvet and other pile: light among standing fibres
+
+`pile.rs` is for cloth that has no surface to speak of. `stand` says which way the fibres point at a
+place: brushed, pushed about by hands, a little unruly from tuft to tuft. `glance` says what light they
+send back: little when one looks down between them, more from their sides. So velvet is dark face on,
+pale along its edges, and keeps the mark of a hand. `PILES` has silk velvet, mohair plush, velour,
+carpet, and silk thread lying flat, which gives damask its turn from light to dark.
+
+```rust
+use matsynth::pile::{glance, pile, stand};
+let c = pile("silk velvet").unwrap();
+let s = stand(&c, p, n, brush, seed, px); // way the fibres point, tone, height
+let out = glance(&c, dye.map(|d| d * s.tone), s.way, n, to_eye, to_light); // times the light
+```
+
+`pile_wgsl()` is the same for a shader; a test holds the two together.
+
 ## Carpets: tied knot by knot
 
 `carpet.rs` designs a carpet for its size and ties it, one dye to the knot: Persian `Medallion` and
