@@ -33,6 +33,7 @@ pub mod ab;
 pub mod calib;
 pub mod cards;
 pub mod carpet;
+pub mod cartoon;
 pub mod carve;
 pub mod cloth;
 pub mod pile;
@@ -44,6 +45,7 @@ pub mod people;
 pub mod preset;
 pub mod presets;
 pub mod scenes;
+pub mod script;
 pub mod sketch;
 
 /// A material Matsynth can grow, and the scan it is judged against.
