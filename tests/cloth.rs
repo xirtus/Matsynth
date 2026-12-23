@@ -57,3 +57,12 @@ fn thinned_hairs_cover_as_much() {
     assert!(m.tris.iter().flatten().all(|&i| (i as usize) < m.pos.len()));
     assert!(m.pos.iter().all(|p| p[1] > -0.001 && p[1] < 0.009));
 }
+
+#[test]
+fn leather_keeps_its_tone_from_near_to_far() {
+    for (name, c) in matsynth::hide::HIDES {
+        let mean = |px: f32| (0..20_000).map(|i| { let k = i as f32; matsynth::hide::skin(&c, [(k * 0.618).fract(), (k * 0.755).fract(), 0.3], 5, px, 0.0).tone }).sum::<f32>() / 20_000.0;
+        let (near, far) = (mean(0.00004), mean(0.01));
+        assert!((near / far - 1.0).abs() < 0.04, "{name}: {near} against {far}");
+    }
+}
