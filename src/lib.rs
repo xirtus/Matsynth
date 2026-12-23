@@ -34,9 +34,13 @@ pub mod calib;
 pub mod cards;
 pub mod carpet;
 pub mod carve;
+pub mod ceiling;
 pub mod fit;
+pub mod people;
 pub mod preset;
 pub mod presets;
+pub mod scenes;
+pub mod sketch;
 
 /// A material Matsynth can grow, and the scan it is judged against.
 #[derive(Debug, Clone, Copy)]

@@ -1,4 +1,5 @@
 //! Flat sheets of the painted vault panels: `mural OUT.png [--step MM] [--seed N] [STYLE ...]`.
+use matsynth::ceiling::{Ground, compose};
 use matsynth::material::to_srgb;
 use matsynth::mural::{Style, Web, grow};
 
@@ -27,7 +28,7 @@ fn main() {
             _ => names.push(a),
         }
     }
-    let pages: Vec<_> = Style::ALL
+    let mut pages: Vec<_> = Style::ALL
         .iter()
         .filter(|s| names.is_empty() || names.iter().any(|n| n == s.name()))
         .map(|&s| {
@@ -39,6 +40,14 @@ fn main() {
             p
         })
         .collect();
+    for (name, ground) in [("angels", Ground::Night), ("day", Ground::Day)] {
+        if names.is_empty() || names.iter().any(|n| n == name) {
+            let t = std::time::Instant::now();
+            let m = compose(&panel(seed), ground);
+            pages.push(m.paint(step));
+            println!("{name}: {} shapes and lines in {:.2?}", m.strokes(), t.elapsed());
+        }
+    }
     let (w, h) = (pages[0].size[0], pages[0].size[1]);
     let img = image::RgbImage::from_fn((w * pages.len()) as u32, h as u32, |x, y| {
         let p = &pages[x as usize / w];
