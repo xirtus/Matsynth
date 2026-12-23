@@ -23,12 +23,12 @@ fn every_look_is_a_real_surface() {
     let mut r = Rng::new(1);
     for &m in Matter::ALL {
         for face in [Face::Finished, Face::Sawn, Face::Broken] {
-            for (burn, wet) in [(0.0, 0.0), (0.4, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+            for (burn, wet, wear) in [(0.0, 0.0, 0.0), (0.4, 0.0, 0.0), (1.0, 0.0, 0.5), (0.0, 1.0, 0.0), (1.0, 1.0, 0.0), (0.0, 0.0, 1.0)] {
                 for _ in 0..60 {
-                    let Look { albedo, normal, rough, height, metal } = look(m, &At { face, burn, wet, ..at(&mut r, 5, 0.0005) });
+                    let Look { albedo, normal, rough, height, metal } = look(m, &At { face, burn, wet, wear, ..at(&mut r, 5, 0.0005) });
                     let len: f32 = normal.iter().map(|n| n * n).sum();
                     let ok = albedo.iter().all(|c| (0.003..=0.92).contains(c)) && (0.04..=1.0).contains(&rough);
-                    assert!(ok && (len - 1.0).abs() < 1e-3 && normal[2] > 0.0 && height.abs() < 0.02 && (0.0..=1.0).contains(&metal), "{} {face:?} burn {burn} wet {wet}: {albedo:?} {normal:?} {rough} {height}", m.name());
+                    assert!(ok && (len - 1.0).abs() < 1e-3 && normal[2] > 0.0 && height.abs() < 0.02 && (0.0..=1.0).contains(&metal), "{} {face:?} burn {burn} wet {wet} wear {wear}: {albedo:?} {normal:?} {rough} {height}", m.name());
                 }
             }
         }

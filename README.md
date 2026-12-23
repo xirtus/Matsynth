@@ -124,7 +124,7 @@ right scale in metres.
 
 ## Solids: materials that go all the way through
 
-A plank is wood right to its middle. `solid.rs` describes 26 building materials as functions of
+A plank is wood right to its middle. `solid.rs` describes 27 building materials as functions of
 the point *inside* a piece, so the good side, the sawn end and the snapped end all show the same
 growth rings, stones or flakes, and no two pieces match. Nothing is stored: no maps, no UVs.
 
@@ -140,10 +140,11 @@ let l = look(Matter::Pine, &At { p, n, half, seed, px, face: Face::Broken, burn:
 `SOLID_WGSL` is the same thing for a shader: `solid_look(SolidAt)`, no bindings.
 `tests/solid_gpu.rs` holds the two together. `px` is the width of a pixel at that point; detail
 finer than it fades to its average, so nothing sparkles far away. `burn` runs from scorched to
-charred, `wet` from dry to soaked. Draw your own sheet:
+charred, `wet` from dry to soaked, `wear` from
+new to worn out (paint leaves the edges first, floors lose their finish). Draw your own sheet:
 
 ```sh
-cargo run --release --example solids -- sheet.png [--burn 0.7] [--wet 1] [--flat] [pine brick ...]
+cargo run --release --example solids -- sheet.png [--burn 0.7] [--wet 1] [--wear 0.5] [--flat] [pine brick ...]
 ```
 
 ## Whole objects: grown and baked (experimental)
