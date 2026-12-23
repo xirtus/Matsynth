@@ -34,6 +34,8 @@ pub mod calib;
 pub mod cards;
 pub mod carpet;
 pub mod carve;
+pub mod cloth;
+pub mod strand;
 pub mod fit;
 pub mod preset;
 pub mod presets;
