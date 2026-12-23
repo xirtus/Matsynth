@@ -21,6 +21,7 @@ pub mod light;
 pub mod material;
 pub mod mesh;
 pub mod micromesh;
+pub mod mural;
 pub mod noise;
 pub mod object;
 pub mod rng;

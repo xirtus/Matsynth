@@ -166,6 +166,26 @@ the pores and on top, wear, living cover. `EARTH_WGSL` is the shader twin: paste
 ground seen from standing height or further; up close, draw real blades over it.
 `cargo run --release --example earth -- sheet.png [--wide 0.2] [clay ...]` draws a sheet.
 
+## Murals: paintings grown to fit
+
+`mural.rs` paints ceilings and walls. Give it one panel laid out flat, in metres, and it composes
+a painting for exactly that shape: a vine climbs from the foot, every scroll touches the one it
+grew from and turns the other way, flowers and birds sit in the middle, leaves take what room is
+left. The night sky is a sounding plate: gold dust lies along its still lines, a star in every
+field that shakes. Nothing is tiled or stretched, and no two seeds are alike.
+
+![Gilded scrolls on blue, on a rib vault seen from the floor](docs/mural/gilded.jpg)
+![Pale plaster with vines and birds, and the night sky](docs/mural/vine-night.jpg)
+
+```rust
+use matsynth::mural::{Style, Web, grow};
+let painting = grow(&Web { edge, root, heart, seed, note }, Style::Gilded); // strokes, ~10 ms
+let page = painting.paint(0.004); // texels: colour, roughness, gold, relief
+```
+
+`cargo run --release --example mural -- sheet.png` draws flat panels, `--example vault -- vault.png
+--style night` a painted rib vault.
+
 ## Whole objects: grown and baked (experimental)
 
 `object.rs` grows a material over a whole mesh and bakes lighting-like terms into its UV
