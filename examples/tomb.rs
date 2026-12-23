@@ -103,6 +103,30 @@ fn lerp3(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
+/// The wall as a game loads it: `NAME_color.png` (sRGB, roughness in alpha), `NAME_height.png`
+/// (16 bit, see the printed line for metres) and, where something shines, `NAME_glow.png`.
+fn files(page: &Page, glow: &[f32], name: &str) {
+    let [w, h] = page.size;
+    let (low, top) = page.dots.iter().fold((f32::MAX, f32::MIN), |(a, b), d| (a.min(d.height), b.max(d.height)));
+    let dot = |x: u32, y: u32| (h - 1 - y as usize) * w + x as usize;
+    let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    image::RgbaImage::from_fn(w as u32, h as u32, |x, y| {
+        let d = &page.dots[dot(x, y)];
+        let [r, g, b] = d.albedo.map(|c| byte(matsynth::material::to_srgb(c.clamp(0.0, 1.0))));
+        image::Rgba([r, g, b, byte(d.rough)])
+    })
+    .save(format!("{name}_color.png"))
+    .expect("saved");
+    image::ImageBuffer::<image::Luma<u16>, _>::from_fn(w as u32, h as u32, |x, y| image::Luma([((page.dots[dot(x, y)].height - low) / (top - low) * 65535.0 + 0.5) as u16])).save(format!("{name}_height.png")).expect("saved");
+    if glow.iter().any(|g| *g > 0.0) {
+        image::GrayImage::from_fn(w as u32, h as u32, |x, y| image::Luma([byte(glow[dot(x, y)])])).save(format!("{name}_glow.png")).expect("saved");
+    }
+    if page.dots.iter().any(|d| d.metal > 0.5) {
+        image::GrayImage::from_fn(w as u32, h as u32, |x, y| image::Luma([byte(page.dots[dot(x, y)].metal)])).save(format!("{name}_metal.png")).expect("saved");
+    }
+    println!("height 0 to 1 is {:.4} m; the face of the wall lies at {:.4}", top - low, -low / (top - low));
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |name: &str| args.iter().position(|a| a == name).map(|i| args[i + 1].clone());
@@ -128,6 +152,11 @@ fn main() {
             b
         }
         "judgement" => matsynth::tomb::judgement(),
+        "west" => matsynth::chamber::west(),
+        "hall-west" => {
+            wall = Wall::granite();
+            matsynth::hall::west()
+        }
         "engine" => {
             wall = Wall::granite();
             matsynth::lost::engine("we came down the river of stars", "wake it with the seventh tone")
@@ -141,11 +170,14 @@ fn main() {
             }
             b
         }
-        _ => panic!("signs, judgement, engine or letters"),
+        _ => panic!("signs, judgement, west, engine or letters"),
     };
     let from = std::time::Instant::now();
     let (page, glow) = bas.carve_lit(&wall, step);
     println!("{} strokes, {} x {} in {:.1} s", bas.strokes(), page.size[0], page.size[1], from.elapsed().as_secs_f32());
+    if let Some(name) = value("--files") {
+        files(&page, &glow, &name);
+    }
     let mut img = lit(&page, &glow);
     if let Some(i) = args.iter().position(|a| a == "--near") {
         // a part of the wall: left, top and width in metres

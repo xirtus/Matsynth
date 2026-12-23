@@ -12,11 +12,11 @@ use crate::sketch::P;
 use crate::tomb::{Arm, Crown, Dress, Hand, Head, Person};
 use std::f32::consts::TAU;
 
-fn arc(c: P, r: f32, from: f32, to: f32) -> Vec<P> {
+pub(crate) fn arc(c: P, r: f32, from: f32, to: f32) -> Vec<P> {
     let n = ((to - from).abs() * 12.0).ceil().max(2.0) as usize;
     (0..=n).map(|i| from + (to - from) * i as f32 / n as f32).map(|a| [c[0] + r * a.cos(), c[1] + r * a.sin()]).collect()
 }
-fn out(c: P, r: f32, a: f32) -> P {
+pub(crate) fn out(c: P, r: f32, a: f32) -> P {
     [c[0] + r * a.cos(), c[1] + r * a.sin()]
 }
 
@@ -102,7 +102,7 @@ pub fn write(b: &mut Bas, text: &str, at: P, u: P, r: f32) -> f32 {
 
 /// The lines along which sand comes to rest on a round plate that sings: `n` lines through the
 /// middle, `m` rings.
-fn still(b: &mut Bas, c: P, r: f32, n: usize, m: usize, wide: f32) {
+pub(crate) fn still(b: &mut Bas, c: P, r: f32, n: usize, m: usize, wide: f32) {
     // cos(n a) J_n(k x): rings where the wave turns over, straight lines where cos is 0
     let wave = |x: f32| {
         // Bessel's integral, by the trapezoid rule
@@ -148,30 +148,14 @@ pub fn builder(arms: [Arm; 2]) -> Person {
     Person { skin: earth::GREY, head: Head::Stranger, crown: Crown::Bare, dress: Dress::Linen, arms, sits: false }
 }
 
-/// The engine room: a pyramid as a machine, a singing plate over it, the three stars of the belt
-/// over three pyramids, and two builders who tend it. 3.6 m by 2.6 m, meant for
-/// [`crate::bas::Wall::granite`]. `left` and `right` are written down the sides.
-pub fn engine(left: &str, right: &str) -> Bas {
-    let mut b = Bas::new([3.6, 2.6]);
-    (b.rise, b.round) = (0.0022, 0.004);
-    let mid = 1.8;
-    let foot = 2.18;
-    // frame: a double wire with cut corners
-    b.figure();
-    for (m, w) in [(0.07, 0.009), (0.095, 0.004)] {
-        let (l, t, r, f, c) = (m, m, 3.6 - m, 2.6 - m, 0.16);
-        b.band(&[[l + c, t], [r - c, t], [r, t + c], [r, f - c], [r - c, f], [l + c, f], [l, f - c], [l, t + c], [l + c, t]], w, earth::GOLD);
-    }
-    // a sky of small stars, thicker in a band that crosses it
-    let mut dice = crate::rng::Rng::new(41);
-    for _ in 0..1500 {
-        let p = [dice.range(0.33, 3.27), dice.range(0.16, 2.12)];
-        let band = (p[1] - 1.45 + 0.42 * p[0] - 0.09 * (p[0] * 3.1).sin()).abs();
-        if dice.f() < (-(band / 0.20).powi(2)).exp() + 0.16 {
-            let r = 0.0012 + 0.0034 * dice.f().powi(4);
-            b.shape(&arc(p, r.max(0.0014), 0.0, TAU), if dice.chance(0.12) { earth::GLOW } else { earth::GOLD });
-        }
-    }
+/// Where the pyramid stands in [`machine`], and its middle.
+const FOOT: f32 = 2.18;
+const MID: f32 = 1.8;
+
+/// The pyramid as a machine, cut open, with the plate that sings over it, the waves that leave it
+/// and the water under it, in metres of the wall of [`engine`].
+pub(crate) fn machine(b: &mut Bas) {
+    let (mid, foot) = (MID, FOOT);
     // waves that leave the top of the pyramid
     let top = [mid, 1.16];
     b.figure();
@@ -185,7 +169,7 @@ pub fn engine(left: &str, right: &str) -> Bas {
     let c = [mid, 0.80];
     b.shape(&arc(c, 0.40, 0.0, TAU), earth::GREY);
     b.figure();
-    still(&mut b, c, 0.38, 6, 3, 0.0052);
+    still(b, c, 0.38, 6, 3, 0.0052);
     b.band(&arc(c, 0.40, 0.0, TAU), 0.011, earth::GOLD);
     b.shape(&arc(c, 0.034, 0.0, TAU), earth::GLOW);
     // the pyramid cut open
@@ -243,6 +227,53 @@ pub fn engine(left: &str, right: &str) -> Bas {
         let pts: Vec<P> = (0..=160).map(|n| n as f32 / 160.0).map(|t| [mid + (2.0 * t - 1.0) * w, y + 0.0085 * (t * w * 90.0).sin()]).collect();
         b.band(&pts, 0.0055, if i == 1 { earth::GLOW } else { earth::GOLD });
     }
+}
+
+/// The two builders who tend the machine, when it stands at `at` and is `big` times as large.
+pub(crate) fn tenders(b: &mut Bas, at: P, big: f32) {
+    let k = 0.0070 * big;
+    let hands = [Arm { elbow: [16.0, 38.0], wrist: [0.0, 12.0], hand: Hand::Open }, Arm { elbow: [60.0, 50.0], wrist: [10.0, 36.0], hand: Hand::Open }];
+    for (x, flip) in [(0.52, 126.0), (2.20, 0.0)] {
+        let (x, foot) = (at[0] + x * big, at[1] + FOOT * big);
+        b.figure();
+        b.at(Place { at: [x, foot + 0.04 * big - 180.0 * k], scale: k, flip }, |b| builder(hands).draw(b));
+        b.figure();
+        (b.rise, b.round) = (0.0020, 0.003);
+        b.band(&[[x - 0.02 * big, foot + 0.052 * big], [x + 0.72 * big, foot + 0.052 * big]], 0.008 * big, earth::GOLD);
+        // a ring of light round the head
+        let head = if flip > 0.0 { [x + (126.0 - 66.0) * k, foot + 0.04 * big - 186.0 * k] } else { [x + 66.0 * k, foot + 0.04 * big - 186.0 * k] };
+        b.band(&arc(head, 0.215 * big, TAU * 0.44, TAU * 1.06), 0.006 * big, earth::GOLD);
+        for i in 0..13 {
+            let a = TAU * (0.45 + 0.60 * i as f32 / 12.0);
+            b.shape(&arc(out(head, 0.236 * big, a), 0.0052 * big, 0.0, TAU), earth::GLOW);
+        }
+    }
+}
+
+/// The engine room: a pyramid as a machine, a singing plate over it, the three stars of the belt
+/// over three pyramids, and two builders who tend it. 3.6 m by 2.6 m, meant for
+/// [`crate::bas::Wall::granite`]. `left` and `right` are written down the sides.
+pub fn engine(left: &str, right: &str) -> Bas {
+    let mut b = Bas::new([3.6, 2.6]);
+    (b.rise, b.round) = (0.0022, 0.004);
+    let mid = MID;
+    // frame: a double wire with cut corners
+    b.figure();
+    for (m, w) in [(0.07, 0.009), (0.095, 0.004)] {
+        let (l, t, r, f, c) = (m, m, 3.6 - m, 2.6 - m, 0.16);
+        b.band(&[[l + c, t], [r - c, t], [r, t + c], [r, f - c], [r - c, f], [l + c, f], [l, f - c], [l, t + c], [l + c, t]], w, earth::GOLD);
+    }
+    // a sky of small stars, thicker in a band that crosses it
+    let mut dice = crate::rng::Rng::new(41);
+    for _ in 0..1500 {
+        let p = [dice.range(0.33, 3.27), dice.range(0.16, 2.12)];
+        let band = (p[1] - 1.45 + 0.42 * p[0] - 0.09 * (p[0] * 3.1).sin()).abs();
+        if dice.f() < (-(band / 0.20).powi(2)).exp() + 0.16 {
+            let r = 0.0012 + 0.0034 * dice.f().powi(4);
+            b.shape(&arc(p, r.max(0.0014), 0.0, TAU), if dice.chance(0.12) { earth::GLOW } else { earth::GOLD });
+        }
+    }
+    machine(&mut b);
     // three stars of the belt over three small pyramids
     for s in [-1.0f32, 1.0] {
         b.figure();
@@ -259,23 +290,7 @@ pub fn engine(left: &str, right: &str) -> Bas {
             }
         }
     }
-    // the builders
-    let k = 0.0070;
-    let hands = [Arm { elbow: [16.0, 38.0], wrist: [0.0, 12.0], hand: Hand::Open }, Arm { elbow: [60.0, 50.0], wrist: [10.0, 36.0], hand: Hand::Open }];
-    for (x, flip) in [(0.52, 126.0), (2.20, 0.0)] {
-        b.figure();
-        b.at(Place { at: [x, foot + 0.04 - 180.0 * k], scale: k, flip }, |b| builder(hands).draw(b));
-        b.figure();
-        (b.rise, b.round) = (0.0020, 0.003);
-        b.band(&[[x - 0.02, foot + 0.052], [x + 0.72, foot + 0.052]], 0.008, earth::GOLD);
-        // a ring of light round the head
-        let head = if flip > 0.0 { [x + (126.0 - 66.0) * k, foot + 0.04 - 186.0 * k] } else { [x + 66.0 * k, foot + 0.04 - 186.0 * k] };
-        b.band(&arc(head, 0.215, TAU * 0.44, TAU * 1.06), 0.006, earth::GOLD);
-        for i in 0..13 {
-            let a = TAU * (0.45 + 0.60 * i as f32 / 12.0);
-            b.shape(&arc(out(head, 0.236, a), 0.0052, 0.0, TAU), earth::GLOW);
-        }
-    }
+    tenders(&mut b, [0.0, 0.0], 1.0);
     // what they left written
     for (text, x) in [(left, 0.215), (right, 3.385)] {
         let r = (1.94 / long(text, 1.0)).min(0.042);

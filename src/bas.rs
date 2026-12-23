@@ -92,8 +92,9 @@ impl Default for Wall {
 
 #[derive(Debug, Clone)]
 enum Op {
-    /// What follows belongs to one figure: it starts again from the bottom of its pit.
-    Figure,
+    /// What follows belongs to one figure: it starts again from the bottom of its pit, or from a
+    /// ledge that stands so many metres out from the wall.
+    Figure(f32),
     Shape {
         rings: Vec<Vec<P>>,
         stroke: f32,
@@ -144,12 +145,14 @@ pub struct Bas {
     pub rise: f32,
     /// How far in from its edge a body reaches that height, metres.
     pub round: f32,
+    /// How far the ledge stands out on which the next figures are, metres; below 0 is a recess.
+    pub ledge: f32,
 }
 
 impl Bas {
     /// A smooth wall.
     pub fn new(size: P) -> Self {
-        Self { size, ops: Vec::new(), place: Place { at: [0.0; 2], scale: 1.0, flip: 0.0 }, rise: 0.003, round: 0.012 }
+        Self { size, ops: Vec::new(), place: Place { at: [0.0; 2], scale: 1.0, flip: 0.0 }, rise: 0.003, round: 0.012, ledge: 0.0 }
     }
 
     /// Draws something in its own units at a place on the wall.
@@ -167,7 +170,7 @@ impl Bas {
 
     /// The next shapes are one figure.
     pub fn figure(&mut self) {
-        self.ops.push(Op::Figure);
+        self.ops.push(Op::Figure(self.ledge));
     }
 
     /// A body: an SVG path in the units of the place. More than one `M` makes holes.
@@ -232,7 +235,7 @@ impl Bas {
 
     /// How many bodies, grooves and lines there are.
     pub fn strokes(&self) -> usize {
-        self.ops.iter().filter(|o| !matches!(o, Op::Figure)).count()
+        self.ops.iter().filter(|o| !matches!(o, Op::Figure(_))).count()
     }
 
     /// Works the wall. `step` is metres to the texel; row 0 of the page is the foot of the wall and
@@ -257,7 +260,7 @@ impl Bas {
             for (x, dot) in row.iter_mut().enumerate() {
                 let q = y * w + x;
                 let rim = if rim.is_empty() { 0.0 } else { rim[q] * step };
-                *dot = finish(wall, [x as f32 * step, y as f32 * step], step, &Spot { over: bench.over[q], high: bench.high[q], hue: bench.hue[q], gild: bench.gild[q], rim });
+                *dot = finish(wall, [x as f32 * step, y as f32 * step], step, &Spot { over: bench.over[q], high: bench.high[q], hue: bench.hue[q], gild: bench.gild[q], rim, base: bench.base[q] });
             }
         });
         let glow = (0..w * h).map(|n| bench.gild[(h - 1 - n / w) * w + n % w][1]).collect();
@@ -275,7 +278,7 @@ fn fbm3(p: V) -> f32 {
 }
 
 /// Every piece of a path that starts with its own `M`.
-fn rings(d: &str) -> Vec<Vec<P>> {
+pub(crate) fn rings(d: &str) -> Vec<Vec<P>> {
     d.split('M').filter(|s| !s.trim().is_empty()).map(|s| path(&format!("M{s}"))).collect()
 }
 
@@ -287,6 +290,8 @@ struct Spot {
     gild: [f32; 2],
     /// Metres to the edge of the figure.
     rim: f32,
+    /// How far the ledge under the figure stands out.
+    base: f32,
 }
 
 /// One texel of the finished wall: `over` is 1 on a figure, `high` its relief over the ground.
@@ -294,7 +299,7 @@ fn finish(wall: &Wall, p: P, step: f32, spot: &Spot) -> Dot {
     if wall.rock == Rock::Granite {
         return granite(wall, p, step, spot);
     }
-    let Spot { over, high, hue, gild, rim } = *spot;
+    let Spot { over, high, hue, gild, rim, base: ledge } = *spot;
     let s = wall.seed as f32 * 17.3;
     let n = |f: f32, z: f32| noise([p[0] * f, p[1] * f, z + s]);
     // the surface was dressed with a flat chisel and rubbed down
@@ -347,7 +352,7 @@ fn finish(wall: &Wall, p: P, step: f32, spot: &Spot) -> Dot {
     c = c.map(|c| c * (1.0 - 0.75 * open));
     let leaf = gild[0] * paint * (1.0 - lost);
     c = [0, 1, 2].map(|k| lerp(c[k], earth::GOLD[k] * (0.9 + 0.2 * patch), leaf));
-    Dot { albedo: c, rough: lerp(lerp(0.90, 0.82, paint * (1.0 - cool)), 0.30, leaf), metal: leaf, height, cover: 1.0 }
+    Dot { albedo: c, rough: lerp(lerp(0.90, 0.82, paint * (1.0 - cool)), 0.30, leaf), metal: leaf, height: height + ledge, cover: 1.0 }
 }
 
 /// The same for polished granite.
@@ -394,18 +399,23 @@ struct Bench {
     /// Gold and light.
     gild: Vec<[f32; 2]>,
     owner: Vec<u32>,
+    base: Vec<f32>,
     figure: u32,
+    ledge: f32,
 }
 
 impl Bench {
     fn new(w: usize, h: usize, step: f32, rock: Rock) -> Self {
         let n = w * h;
-        Self { w, h, step, rock, over: vec![0.0; n], high: vec![0.0; n], hue: vec![[0.0; 3]; n], gild: vec![[0.0; 2]; n], owner: vec![0; n], figure: 1 }
+        Self { w, h, step, rock, over: vec![0.0; n], high: vec![0.0; n], hue: vec![[0.0; 3]; n], gild: vec![[0.0; 2]; n], owner: vec![0; n], base: vec![0.0; n], figure: 1, ledge: 0.0 }
     }
 
     fn lay(&mut self, op: &Op) {
         match op {
-            Op::Figure => self.figure += 1,
+            Op::Figure(ledge) => {
+                self.figure += 1;
+                self.ledge = *ledge;
+            }
             Op::Shape { rings, stroke, paint, rise, round, lift } => {
                 let Some((from, size, mask)) = self.cover(rings, *stroke) else { return };
                 let (w, h) = (size[0], size[1]);
@@ -455,6 +465,7 @@ impl Bench {
                             *g = lerp(*g, c, a);
                         }
                         self.over[q] = all;
+                        self.base[q] = lerp(self.base[q], self.ledge, a);
                         if a > 0.5 {
                             self.owner[q] = self.figure;
                         }
