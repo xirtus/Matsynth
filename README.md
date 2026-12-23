@@ -226,6 +226,34 @@ let page = carpet.page(0.002); // or all of it as texels
 `cargo run --release --example carpet -- sheet.png` lays them side by side, `--example carpet_floor
 -- floor.png [--view near] [star]` puts one on a floor.
 
+## Drawings: people and scenes, as glass or fresco
+
+`sketch.rs` is a drawing in code. Pieces are closed SVG paths in the drawing's own units, laid over
+each other, with brown paint on top: tapering brush lines, soft shade, light wiped out of a wash.
+The same drawing becomes either of two things:
+
+- `glaze` leads it. Lead runs wherever two pieces meet, and the colour is the light the glass lets through.
+- `fresco` paints it on old plaster, with gold leaf where the drawing is gold.
+
+![The Nativity, drawn for a window of four lights](docs/sketch/nativity.jpg)
+
+`people.rs` draws the people: heads with hair, beards, veils and halos, robes that fall in folds,
+hands that pray, offer or hold, and wings. `scenes.rs` puts them together. `ceiling.rs` composes a
+ceiling for one panel: angels making music in frames of woven squares and foils, packed from the
+largest down, on a ground of stars and crosses. Wide panels hang high, so their pattern is larger.
+
+![A ceiling panel in blue and ruby, and the pale one](docs/sketch/angels.jpg)
+
+```rust
+use matsynth::ceiling::{Ground, compose};
+let window = matsynth::scenes::nativity(1).glaze(3.6, 0.002); // metres wide, metres to the texel
+let vault = compose(&web, Ground::Night).paint(0.01);         // `web` as for the murals
+```
+
+`cargo run --release --example glass -- nativity.png nativity --wide 1500` shows a window against
+the sky, `--example mural -- sheet.png angels day` the ceilings. It all runs on the CPU while a level
+is made; the game reads finished texels.
+
 ## Whole objects: grown and baked (experimental)
 
 `object.rs` grows a material over a whole mesh and bakes lighting-like terms into its UV

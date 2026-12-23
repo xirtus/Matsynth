@@ -33,11 +33,15 @@ pub fn figures() -> Sketch {
     let b = Head::default();
     let joseph = Dress { tunic: hue::VIOLET, mantle: hue::AMBER, lining: hue::GREEN, hem: hue::LEMON };
     let mary = Dress { tunic: hue::RUBY, mantle: hue::AZURE, lining: hue::WHITE, hem: hue::GOLD };
-    s.at([24.0, 14.0], [1.0, 1.0], 0.0, |s| standing(s, &Head { hair: Hair::Ring(hue::GREY), beard: Beard::Full(hue::PEARL), old: true, halo: Some(hue::GOLD), ..b }, &joseph, Hands::Staff, |s| {
-        s.glass("M -1 -30 L 1 -30 L 1 44 L -1 44 Z", hue::TAN);
-    }));
+    s.at([24.0, 14.0], [1.0, 1.0], 0.0, |s| {
+        standing(s, &Head { hair: Hair::Ring(hue::GREY), beard: Beard::Full(hue::PEARL), old: true, halo: Some(hue::GOLD), ..b }, &joseph, Hands::Staff, |s| {
+            s.glass("M -1 -30 L 1 -30 L 1 44 L -1 44 Z", hue::TAN);
+        })
+    });
     s.at([86.0, 26.0], [1.0, 1.0], 0.0, |s| kneeling(s, &Head { hair: Hair::Veil(hue::WHITE), gaze: Gaze::Down, halo: Some(hue::GOLD), ..b }, &mary, Hands::Pray, |_| {}));
-    s.at([184.0, 22.0], [1.0, 1.0], 0.0, |s| angel(s, &Head { hair: Hair::Curls(hue::GOLD), halo: Some(hue::LEMON), ..b }, &Dress { tunic: hue::WHITE, mantle: hue::ROSE, lining: hue::GREEN, hem: hue::GOLD }, [hue::GREEN, hue::TEAL, hue::GOLD], Hands::Pray, |_| {}));
+    s.at([184.0, 22.0], [1.0, 1.0], 0.0, |s| {
+        angel(s, &Head { hair: Hair::Curls(hue::GOLD), halo: Some(hue::LEMON), ..b }, &Dress { tunic: hue::WHITE, mantle: hue::ROSE, lining: hue::GREEN, hem: hue::GOLD }, [hue::GREEN, hue::TEAL, hue::GOLD], Hands::Pray, |_| {})
+    });
     s
 }
 
@@ -116,11 +120,13 @@ fn manger(s: &mut Sketch) {
     // light round him
     s.group();
     for (r, c) in [(47.0, hue::AMBER), (37.0, hue::GOLD), (26.0, hue::LEMON)] {
-        let burst: Vec<[f32; 2]> = (0..48).map(|i| {
-            let a = i as f32 / 48.0 * std::f32::consts::TAU;
-            let k = r * if i % 2 == 0 { 1.0 } else { 0.78 };
-            [6.0 + k * a.cos(), -8.0 + k * 0.86 * a.sin()]
-        }).collect();
+        let burst: Vec<[f32; 2]> = (0..48)
+            .map(|i| {
+                let a = i as f32 / 48.0 * std::f32::consts::TAU;
+                let k = r * if i % 2 == 0 { 1.0 } else { 0.78 };
+                [6.0 + k * a.cos(), -8.0 + k * 0.86 * a.sin()]
+            })
+            .collect();
         s.pane(&burst, c);
     }
     // legs, trough
@@ -190,7 +196,13 @@ pub fn nativity(seed: u64) -> Sketch {
     s.mosaic(&[[0.0, 0.0], [360.0, 0.0], [360.0, 330.0], [0.0, 330.0]], [21.0, 15.0], &[hue::DEEP, hue::DEEP, hue::BLUE, hue::BLUE, hue::AZURE, hue::VIOLET, hue::ROSE]);
     for _ in 0..46 {
         let (x, y, r) = (s.roll(8.0, 352.0), s.roll(96.0, 200.0), s.roll(0.9, 2.2));
-        let star: Vec<[f32; 2]> = (0..10).map(|i| { let a = i as f32 * std::f32::consts::PI / 5.0; let k = if i % 2 == 0 { r } else { r * 0.4 }; [x + k * a.sin(), y - k * a.cos()] }).collect();
+        let star: Vec<[f32; 2]> = (0..10)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::PI / 5.0;
+                let k = if i % 2 == 0 { r } else { r * 0.4 };
+                [x + k * a.sin(), y - k * a.cos()]
+            })
+            .collect();
         s.stain(&star, hue::LEMON);
     }
     // the star and its beam
@@ -200,7 +212,13 @@ pub fn nativity(seed: u64) -> Sketch {
     s.pane(&ring([226.0, 136.0], 26.0, 40), hue::AZURE);
     for i in 0..16 {
         let a = i as f32 * std::f32::consts::TAU / 16.0;
-        let (l, w) = if i % 4 == 0 { (35.0, 5.2) } else if i % 2 == 0 { (24.0, 4.2) } else { (16.0, 3.0) };
+        let (l, w) = if i % 4 == 0 {
+            (35.0, 5.2)
+        } else if i % 2 == 0 {
+            (24.0, 4.2)
+        } else {
+            (16.0, 3.0)
+        };
         s.at([226.0, 136.0], [1.0, 1.0], a, |s| s.pane(&[[0.0, -l], [w, -8.0], [0.0, 0.0], [-w, -8.0]], if i % 2 == 0 { hue::LEMON } else { hue::GOLD }));
     }
     s.pane(&ring([226.0, 136.0], 7.0, 24), hue::WHITE);
@@ -257,38 +275,62 @@ pub fn nativity(seed: u64) -> Sketch {
     });
     // Joseph and Mary
     s.at([118.0, 254.0], [1.95, 1.95], 0.0, |s| {
-        standing(s, &Head { hair: Hair::Ring(hue::GREY), beard: Beard::Full(hue::PEARL), old: true, gaze: Gaze::Down, halo: Some(hue::GOLD), ..b }, &Dress { tunic: hue::VIOLET, mantle: hue::AMBER, lining: hue::GREEN, hem: hue::LEMON }, Hands::Staff, |s| s.glass("M -1 -34 L 1 -34 L 1 43 L -1 43 Z", hue::TAN));
+        standing(
+            s,
+            &Head { hair: Hair::Ring(hue::GREY), beard: Beard::Full(hue::PEARL), old: true, gaze: Gaze::Down, halo: Some(hue::GOLD), ..b },
+            &Dress { tunic: hue::VIOLET, mantle: hue::AMBER, lining: hue::GREEN, hem: hue::LEMON },
+            Hands::Staff,
+            |s| s.glass("M -1 -34 L 1 -34 L 1 43 L -1 43 Z", hue::TAN),
+        );
     });
     s.at([148.0, 306.0], [1.9, 1.9], 0.05, |s| {
         kneeling(s, &Head { hair: Hair::Veil(hue::WHITE), gaze: Gaze::Down, halo: Some(hue::GOLD), ..b }, &Dress { tunic: hue::RUBY, mantle: hue::AZURE, lining: hue::WHITE, hem: hue::GOLD }, Hands::Pray, |_| {});
     });
     s.at([225.0, 366.0], [1.0, 1.0], 0.0, manger);
     // kings
-    let gift = |c: [f32; 3]| move |s: &mut Sketch| {
-        s.group();
-        s.glass("M -2 1 L 7 1 L 8.6 -7 L -3.6 -7 Z", c);
-        s.glass("M -4 -7 C -2 -12 7 -12 9 -7 Z", c);
-        s.pane(&ring([2.5, -12.4], 1.3, 14), hue::RUBY);
-        s.line("M -3 -4 C 0 -3 5 -3 8 -4", 0.4);
-        for x in [-0.6f32, 2.5, 5.6] {
-            s.stain(&ring([x, -1.4], 0.8, 12), hue::RUBY);
+    let gift = |c: [f32; 3]| {
+        move |s: &mut Sketch| {
+            s.group();
+            s.glass("M -2 1 L 7 1 L 8.6 -7 L -3.6 -7 Z", c);
+            s.glass("M -4 -7 C -2 -12 7 -12 9 -7 Z", c);
+            s.pane(&ring([2.5, -12.4], 1.3, 14), hue::RUBY);
+            s.line("M -3 -4 C 0 -3 5 -3 8 -4", 0.4);
+            for x in [-0.6f32, 2.5, 5.6] {
+                s.stain(&ring([x, -1.4], 0.8, 12), hue::RUBY);
+            }
         }
     };
     s.at([316.0, 250.0], [-1.8, 1.8], 0.0, |s| {
-        standing(s, &Head { hair: Hair::Short([0.03, 0.02, 0.015]), beard: Beard::Short([0.05, 0.03, 0.02]), skin: [0.27, 0.125, 0.060], crown: Some(hue::GOLD), ..b }, &Dress { tunic: hue::GREEN, mantle: hue::WHITE, lining: hue::RUBY, hem: hue::GOLD }, Hands::Offer, gift(hue::LEMON));
+        standing(
+            s,
+            &Head { hair: Hair::Short([0.03, 0.02, 0.015]), beard: Beard::Short([0.05, 0.03, 0.02]), skin: [0.27, 0.125, 0.060], crown: Some(hue::GOLD), ..b },
+            &Dress { tunic: hue::GREEN, mantle: hue::WHITE, lining: hue::RUBY, hem: hue::GOLD },
+            Hands::Offer,
+            gift(hue::LEMON),
+        );
     });
     s.at([341.0, 270.0], [-1.85, 1.85], 0.0, |s| {
         standing(s, &Head { hair: Hair::Long(hue::BROWN), beard: Beard::Short(hue::BROWN), crown: Some(hue::LEMON), ..b }, &Dress { tunic: hue::GOLD, mantle: hue::BLUE, lining: hue::VIOLET, hem: hue::WHITE }, Hands::Offer, gift(hue::GOLD));
     });
     s.at([303.0, 318.0], [-1.72, 1.72], 0.0, |s| {
-        kneeling(s, &Head { hair: Hair::Long(hue::PEARL), beard: Beard::Full(hue::WHITE), old: true, gaze: Gaze::Down, crown: Some(hue::GOLD), ..b }, &Dress { tunic: hue::PLUM, mantle: hue::RUBY, lining: hue::WHITE, hem: hue::LEMON }, Hands::Offer, gift(hue::GOLD));
+        kneeling(
+            s,
+            &Head { hair: Hair::Long(hue::PEARL), beard: Beard::Full(hue::WHITE), old: true, gaze: Gaze::Down, crown: Some(hue::GOLD), ..b },
+            &Dress { tunic: hue::PLUM, mantle: hue::RUBY, lining: hue::WHITE, hem: hue::LEMON },
+            Hands::Offer,
+            gift(hue::GOLD),
+        );
     });
     s.at([26.0, 402.0], [0.95, 0.95], 0.0, |s| sheep(s, hue::WHITE));
     s.at([66.0, 410.0], [-0.72, 0.72], 0.0, |s| sheep(s, hue::PEARL));
     // angels
     let wing = [hue::GREEN, hue::TEAL, hue::GOLD];
-    s.at([59.0, 142.0], [1.05, 1.05], 0.10, |s| angel(s, &Head { hair: Hair::Curls(hue::GOLD), halo: Some(hue::LEMON), gaze: Gaze::Down, ..b }, &Dress { tunic: hue::WHITE, mantle: hue::ROSE, lining: hue::GREEN, hem: hue::GOLD }, wing, Hands::Pray, |_| {}));
-    s.at([301.0, 140.0], [-1.05, 1.05], -0.10, |s| angel(s, &Head { hair: Hair::Curls(hue::AMBER), halo: Some(hue::LEMON), ..b }, &Dress { tunic: hue::LEMON, mantle: hue::RUBY, lining: hue::GREEN, hem: hue::WHITE }, [hue::ROSE, hue::RUBY, hue::GOLD], Hands::Cross, |_| {}));
+    s.at([59.0, 142.0], [1.05, 1.05], 0.10, |s| {
+        angel(s, &Head { hair: Hair::Curls(hue::GOLD), halo: Some(hue::LEMON), gaze: Gaze::Down, ..b }, &Dress { tunic: hue::WHITE, mantle: hue::ROSE, lining: hue::GREEN, hem: hue::GOLD }, wing, Hands::Pray, |_| {})
+    });
+    s.at([301.0, 140.0], [-1.05, 1.05], -0.10, |s| {
+        angel(s, &Head { hair: Hair::Curls(hue::AMBER), halo: Some(hue::LEMON), ..b }, &Dress { tunic: hue::LEMON, mantle: hue::RUBY, lining: hue::GREEN, hem: hue::WHITE }, [hue::ROSE, hue::RUBY, hue::GOLD], Hands::Cross, |_| {})
+    });
     for i in 0..4 {
         s.at([41.5 + 92.5 * i as f32, 0.0], [1.0, 1.0], 0.0, |s| canopy(s, 46.0, if i % 2 == 0 { hue::RUBY } else { hue::GREEN }));
     }
@@ -380,7 +422,13 @@ fn canopy(s: &mut Sketch, half: f32, cloth: [f32; 3]) {
     // wall under the gable with a trefoil in it
     s.glass(&format!("M 0 30 L {} 88 L {} 96 L 0 96 L {} 96 L {} 88 Z", w - 12.0, w - 12.0, 12.0 - w, 12.0 - w), hue::PEARL);
     s.pane(&ring([0.0, 52.0], 9.6, 32), hue::GOLD);
-    let foil: Vec<[f32; 2]> = (0..60).map(|i| { let a = i as f32 / 60.0 * std::f32::consts::TAU; let r = 4.6 + 3.2 * (1.5 * (a + std::f32::consts::FRAC_PI_2)).cos().abs(); [r * a.cos(), 52.0 + r * a.sin()] }).collect();
+    let foil: Vec<[f32; 2]> = (0..60)
+        .map(|i| {
+            let a = i as f32 / 60.0 * std::f32::consts::TAU;
+            let r = 4.6 + 3.2 * (1.5 * (a + std::f32::consts::FRAC_PI_2)).cos().abs();
+            [r * a.cos(), 52.0 + r * a.sin()]
+        })
+        .collect();
     s.pane(&foil, hue::RUBY);
     s.pane(&ring([0.0, 52.0], 2.2, 14), hue::LEMON);
     // cusped arch
@@ -400,7 +448,10 @@ fn canopy(s: &mut Sketch, half: f32, cloth: [f32; 3]) {
     }
     for e in [-1.0f32, 1.0] {
         s.at([0.0, 0.0], [e, 1.0], 0.0, |s| {
-            for (d, c) in [(format!("M {} 104 C {} 92 {} 84 {} 88 C {} 92 {} 97 {} 98 C {} 98 {} 101 {} 104 Z", w - 12.0, w - 12.6, w - 18.0, w - 21.0, w - 22.0, w - 19.0, w - 16.0, w - 14.0, w - 13.0, w - 12.0), hue::WHITE), (format!("M {} 86 C {} 78 {} 72 0 70 L 0 79 C 4 83 9 83 11 80 C 13 84 {} 88 {} 86 Z", w - 19.0, w - 24.0, w * 0.32, w - 23.0, w - 19.0), hue::WHITE)] {
+            for (d, c) in [
+                (format!("M {} 104 C {} 92 {} 84 {} 88 C {} 92 {} 97 {} 98 C {} 98 {} 101 {} 104 Z", w - 12.0, w - 12.6, w - 18.0, w - 21.0, w - 22.0, w - 19.0, w - 16.0, w - 14.0, w - 13.0, w - 12.0), hue::WHITE),
+                (format!("M {} 86 C {} 78 {} 72 0 70 L 0 79 C 4 83 9 83 11 80 C 13 84 {} 88 {} 86 Z", w - 19.0, w - 24.0, w * 0.32, w - 23.0, w - 19.0), hue::WHITE),
+            ] {
                 s.glass(&d, c);
             }
             // pinnacle at the side

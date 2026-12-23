@@ -37,12 +37,14 @@ fn polar(c: P, r: f32, a: f32) -> P {
 fn strap(s: &mut Sketch, line: &[P], wide: f32, glass: [f32; 3]) {
     let n = line.len();
     let side = |k: f32| -> Vec<P> {
-        (0..n).map(|i| {
-            let (a, b) = (line[i.saturating_sub(1)], line[(i + 1).min(n - 1)]);
-            let d = [b[0] - a[0], b[1] - a[1]];
-            let l = d[0].hypot(d[1]).max(1e-6);
-            [line[i][0] - d[1] / l * k, line[i][1] + d[0] / l * k]
-        }).collect()
+        (0..n)
+            .map(|i| {
+                let (a, b) = (line[i.saturating_sub(1)], line[(i + 1).min(n - 1)]);
+                let d = [b[0] - a[0], b[1] - a[1]];
+                let l = d[0].hypot(d[1]).max(1e-6);
+                [line[i][0] - d[1] / l * k, line[i][1] + d[0] / l * k]
+            })
+            .collect()
     };
     let (a, b) = (side(wide * 0.5), side(-wide * 0.5));
     s.pane(&a.iter().copied().chain(b.iter().rev().copied()).collect::<Vec<_>>(), glass);
@@ -51,7 +53,11 @@ fn strap(s: &mut Sketch, line: &[P], wide: f32, glass: [f32; 3]) {
 /// A polygon as straps, each side running on past its corners' middle.
 fn loops(s: &mut Sketch, corners: &[P], wide: f32, glass: [f32; 3]) {
     let n = corners.len();
-    let shrink = |a: P, b: P, l: f32| { let d = [b[0] - a[0], b[1] - a[1]]; let k = d[0].hypot(d[1]).max(1e-6); [a[0] - d[0] / k * l, a[1] - d[1] / k * l] };
+    let shrink = |a: P, b: P, l: f32| {
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let k = d[0].hypot(d[1]).max(1e-6);
+        [a[0] - d[0] / k * l, a[1] - d[1] / k * l]
+    };
     for i in 0..n {
         let (a, b) = (corners[i], corners[(i + 1) % n]);
         strap(s, &[shrink(a, b, wide * 0.5), shrink(b, a, wide * 0.5)], wide, glass);
@@ -71,10 +77,13 @@ impl Frame {
     fn foils(&self) -> Vec<P> {
         // four half circles on the sides of a square
         let k = self.r * 0.5;
-        (0..4).flat_map(|i| {
-            let m = polar(self.c, k, i as f32 * TAU / 4.0);
-            (0..=14).map(move |j| (m, i as f32 * TAU / 4.0 - TAU / 4.0 + j as f32 / 14.0 * PI))
-        }).map(|(m, a)| polar(m, k, a)).collect()
+        (0..4)
+            .flat_map(|i| {
+                let m = polar(self.c, k, i as f32 * TAU / 4.0);
+                (0..=14).map(move |j| (m, i as f32 * TAU / 4.0 - TAU / 4.0 + j as f32 / 14.0 * PI))
+            })
+            .map(|(m, a)| polar(m, k, a))
+            .collect()
     }
     /// The outline of all of them together: what the picture may cover.
     fn field(&self) -> Vec<P> {
@@ -206,15 +215,7 @@ fn thing(s: &mut Sketch, kind: usize) {
 
 /// Half an angel in a frame `r` wide round 0, 0.
 fn player(s: &mut Sketch, r: f32, dice: &mut Rng) {
-    let robes = [
-        (hue::RUBY, hue::GREEN),
-        (hue::GREEN, hue::ROSE),
-        (hue::WHITE, hue::RUBY),
-        (hue::ROSE, hue::BLUE),
-        (hue::TEAL, hue::AMBER),
-        (hue::VIOLET, hue::OLIVE),
-        (hue::AZURE, hue::PLUM),
-    ];
+    let robes = [(hue::RUBY, hue::GREEN), (hue::GREEN, hue::ROSE), (hue::WHITE, hue::RUBY), (hue::ROSE, hue::BLUE), (hue::TEAL, hue::AMBER), (hue::VIOLET, hue::OLIVE), (hue::AZURE, hue::PLUM)];
     let wings = [[hue::RUBY, hue::ROSE, hue::GOLD], [hue::GREEN, hue::TEAL, hue::GOLD], [hue::AZURE, hue::SKY, hue::GOLD], [hue::WHITE, hue::PEARL, hue::AMBER]];
     let (tunic, mantle) = robes[dice.below(robes.len())];
     let wing = wings[dice.below(wings.len())];
@@ -268,7 +269,7 @@ fn rose(s: &mut Sketch, r: f32, dice: &mut Rng) {
     s.pane(&ring([0.0; 2], r * 0.18, 16), hue::WHITE);
 }
 
-/// Width of the border, centimetres.
+/// Width of the border of a small panel, centimetres.
 const BORDER: f32 = 19.0;
 const LIME: [f32; 3] = [0.74, 0.67, 0.52];
 
@@ -291,7 +292,7 @@ pub enum Ground {
 /// Composes a ceiling for a panel.
 pub fn compose(web: &Web, tone: Ground) -> Ceiling {
     let [bed, one, two] = match tone {
-        Ground::Night => [hue::DEEP, hue::BLUE, hue::RUBY],
+        Ground::Night => [[0.030, 0.085, 0.33], [0.075, 0.25, 0.68], [0.52, 0.055, 0.035]],
         Ground::Day => [LIME, [0.60, 0.40, 0.27], [0.34, 0.44, 0.30]],
     };
     let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
@@ -303,6 +304,9 @@ pub fn compose(web: &Web, tone: Ground) -> Ceiling {
     let size = [0, 1].map(|k| (hi[k] - lo[k]) * 100.0);
     let to = |p: P| [(p[0] - lo[0]) * 100.0, (hi[1] - p[1]) * 100.0];
     let free = |c: P| web.inside([lo[0] + c[0] / 100.0, hi[1] - c[1] / 100.0]).0 * 100.0;
+    // a wide panel hangs high, so its pattern is larger
+    let q = (size[0] / 400.0).clamp(1.0, 2.0);
+    let border = BORDER * q.powf(0.7);
     let mut dice = Rng::new(u64::from(web.seed) ^ 0xA17E);
     let mut s = Sketch::new(size, u64::from(web.seed));
     s.lead = 1.5;
@@ -310,7 +314,7 @@ pub fn compose(web: &Web, tone: Ground) -> Ceiling {
     s.within(&edge, |s| {
         s.pane(&edge, bed);
         // stars and crosses
-        let g = 30.0;
+        let g = 30.0 * q;
         for j in 0..=(size[1] / g) as i32 + 1 {
             for i in 0..=(size[0] / g) as i32 + 1 {
                 let c = [g * i as f32, g * j as f32];
@@ -320,19 +324,19 @@ pub fn compose(web: &Web, tone: Ground) -> Ceiling {
                 let f = Frame { c, r: g * 0.5, form: Form::Star };
                 let star = f.field();
                 s.lead = 0.0;
-                s.pane(&star, if (i + j) % 2 == 0 { one } else { two });
+                s.pane(&star, if if tone == Ground::Day { (i + j) % 2 == 1 } else { i % 2 == 1 && j % 2 == 1 } { two } else { one });
                 let mut line = star.clone();
                 line.push(line[0]);
-                s.gild(&line, 1.3);
+                s.gild(&line, 1.3 * q);
                 let spark: Vec<P> = (0..16).map(|k| polar(c, if k % 2 == 0 { g * 0.23 } else { g * 0.08 }, k as f32 * PI / 8.0)).collect();
                 s.stain(&spark, hue::GOLD);
                 let m = [c[0] + g * 0.5, c[1] + g * 0.5];
-                s.stain(&[[m[0], m[1] - 3.4], [m[0] + 3.4, m[1]], [m[0], m[1] + 3.4], [m[0] - 3.4, m[1]]], hue::GOLD);
+                s.stain(&ring(m, 3.4 * q, 4), hue::GOLD);
                 s.lead = 1.5;
             }
         }
         // frames, the largest first
-        let rim = BORDER + 5.0;
+        let rim = border + 5.0;
         let mut frames: Vec<Frame> = Vec::new();
         let most = 0.5 * size[0].min(size[1]);
         loop {
@@ -350,7 +354,7 @@ pub fn compose(web: &Web, tone: Ground) -> Ceiling {
                     }
                 }
             }
-            if best.0 < 17.0 || frames.len() > 24 {
+            if best.0 < 17.0 * q || frames.len() > 24 {
                 break;
             }
             let form = match frames.len() {
@@ -392,32 +396,34 @@ pub fn compose(web: &Web, tone: Ground) -> Ceiling {
         // the outline drawn `k` further in
         let inset = |k: f32, n: usize| -> Vec<P> {
             let p = crate::sketch::even(&round, n);
-            (0..n).map(|i| {
-                let (a, b) = (p[if i == 0 { n - 2 } else { i - 1 }], p[if i + 1 == n { 1 } else { i + 1 }]);
-                let d = [b[0] - a[0], b[1] - a[1]];
-                let l = d[0].hypot(d[1]).max(1e-6);
-                [p[i][0] - d[1] / l * k * turn, p[i][1] + d[0] / l * k * turn]
-            }).collect()
+            (0..n)
+                .map(|i| {
+                    let (a, b) = (p[if i == 0 { n - 2 } else { i - 1 }], p[if i + 1 == n { 1 } else { i + 1 }]);
+                    let d = [b[0] - a[0], b[1] - a[1]];
+                    let l = d[0].hypot(d[1]).max(1e-6);
+                    [p[i][0] - d[1] / l * k * turn, p[i][1] + d[0] / l * k * turn]
+                })
+                .collect()
         };
         s.group();
         s.lead = 0.0;
-        for k in [0.0, BORDER * 0.5] {
-            strap(s, &inset(k, 300), BORDER, bed);
+        for k in [0.0, border * 0.5] {
+            strap(s, &inset(k, 300), border, bed);
         }
         s.lead = 1.2;
-        let n = (long / 15.0) as usize;
-        let at = inset(BORDER * 0.5, 2 * n + 1);
+        let n = (long / (0.79 * border)) as usize;
+        let at = inset(border * 0.5, 2 * n + 1);
         for i in 0..n {
             let (a, m, b) = (at[2 * i], at[2 * i + 1], at[2 * i + 2]);
             let d = [b[0] - a[0], b[1] - a[1]];
             let l = d[0].hypot(d[1]).max(1e-6);
             let o = |k: f32| [m[0] - d[1] / l * k, m[1] + d[0] / l * k];
-            let h = BORDER * 0.5 - 3.0;
+            let h = border * 0.42 - 1.5;
             s.pane(&[a, o(h), b, o(-h)], [hue::RUBY, hue::WHITE, hue::GREEN, hue::WHITE][i % 4]);
-            s.stain(&ring(m, 2.0, 12), if i % 2 == 0 { hue::GOLD } else { hue::RUBY });
+            s.stain(&ring(m, border * 0.105, 12), if i % 2 == 0 { hue::GOLD } else { hue::RUBY });
         }
-        for k in [1.6, BORDER] {
-            s.gild(&inset(k, 300), 2.4);
+        for k in [1.6, border] {
+            s.gild(&inset(k, 300), 2.4 * q);
         }
     });
     Ceiling { sketch: s, from: lo }

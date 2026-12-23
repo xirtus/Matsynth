@@ -45,17 +45,42 @@ pub mod hue {
 enum Op {
     /// What follows is painted only on glass set after this.
     Group,
-    Fill { edge: Vec<P>, hue: V, lead: f32, wash: f32 },
-    Dab { edge: Vec<P>, hue: V },
+    Fill {
+        edge: Vec<P>,
+        hue: V,
+        lead: f32,
+        wash: f32,
+    },
+    Dab {
+        edge: Vec<P>,
+        hue: V,
+    },
     /// `soft` 0 is a brush line, more is shade that wide; `side` keeps it to one side of the line.
-    Line { pts: Vec<P>, wide: Vec<f32>, dark: f32, soft: bool, side: f32 },
-    Cut { pts: Vec<P>, wide: f32 },
+    Line {
+        pts: Vec<P>,
+        wide: Vec<f32>,
+        dark: f32,
+        soft: bool,
+        side: f32,
+    },
+    Cut {
+        pts: Vec<P>,
+        wide: f32,
+    },
     /// A line of gold.
-    Gild { pts: Vec<P>, wide: Vec<f32> },
+    Gild {
+        pts: Vec<P>,
+        wide: Vec<f32>,
+    },
     /// What follows stays inside this outline.
     Mask(Option<Vec<P>>),
     /// Many pieces in one outline, broken like crazy paving with cells of `cell`.
-    Crazy { edge: Vec<P>, cell: P, hues: Vec<V>, lead: f32 },
+    Crazy {
+        edge: Vec<P>,
+        cell: P,
+        hues: Vec<V>,
+        lead: f32,
+    },
 }
 
 /// A place to draw: turned, scaled and mirrored.
@@ -192,14 +217,16 @@ pub fn even(pts: &[P], n: usize) -> Vec<P> {
     }
     let all = run[run.len() - 1];
     let mut k = 0;
-    (0..n).map(|i| {
-        let s = all * i as f32 / (n - 1) as f32;
-        while k + 2 < run.len() && run[k + 1] < s {
-            k += 1;
-        }
-        let t = ((s - run[k]) / (run[k + 1] - run[k]).max(1e-9)).clamp(0.0, 1.0);
-        [0, 1].map(|c| lerp(pts[k][c], pts[k + 1][c], t))
-    }).collect()
+    (0..n)
+        .map(|i| {
+            let s = all * i as f32 / (n - 1) as f32;
+            while k + 2 < run.len() && run[k + 1] < s {
+                k += 1;
+            }
+            let t = ((s - run[k]) / (run[k + 1] - run[k]).max(1e-9)).clamp(0.0, 1.0);
+            [0, 1].map(|c| lerp(pts[k][c], pts[k + 1][c], t))
+        })
+        .collect()
 }
 
 impl Sketch {
@@ -310,10 +337,15 @@ impl Sketch {
         for i in 0..n {
             let t = ((i as f32 + 0.5 + self.roll(-0.4, 0.4)) / n as f32).clamp(0.0, 1.0);
             let (from, to, wave) = (self.roll(0.0, 0.25), self.roll(0.7, 1.0), self.roll(-0.04, 0.04));
-            let line: Vec<P> = a.iter().zip(&b).enumerate().map(|(j, (p, q))| {
-                let t = (t + wave * (j as f32 * 0.8).sin()).clamp(0.0, 1.0);
-                [0, 1].map(|k| lerp(p[k], q[k], t))
-            }).collect();
+            let line: Vec<P> = a
+                .iter()
+                .zip(&b)
+                .enumerate()
+                .map(|(j, (p, q))| {
+                    let t = (t + wave * (j as f32 * 0.8).sin()).clamp(0.0, 1.0);
+                    [0, 1].map(|k| lerp(p[k], q[k], t))
+                })
+                .collect();
             let last = (line.len() - 1) as f32;
             let w = wide * self.roll(0.5, 1.2);
             let press = |t: f32| 0.25 + 0.75 * (std::f32::consts::PI * t).sin().max(0.0);
