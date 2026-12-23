@@ -186,6 +186,25 @@ let page = painting.paint(0.004); // texels: colour, roughness, gold, relief
 `cargo run --release --example mural -- sheet.png` draws flat panels, `--example vault -- vault.png
 --style night` a painted rib vault.
 
+## Carvings: stone relief for walls
+
+`carve.rs` cuts ornament in the manner of late Gothic Spain. A `Field` is any flat outline in
+metres, from 0.4 m to 6 m across, filled with net pattern (pomegranates, shells and flowers in its
+openings), vines grown for that outline, or rows of shells. Its relief falls to nothing along the
+outline, so it sits in any frame. A `Band` is a moulding whose end meets its beginning: rope, balls,
+roses, running vine. The relief is centimetres deep, so displace geometry with it.
+
+![A carved wall: window, shafts, vines and net](docs/carve/wall.jpg)
+
+```rust
+use matsynth::carve::{Band, Field, Ornament};
+let stone = Field { edge, seed }.cut(Ornament::Net, 0.004); // height, colour, openness per texel
+let frieze = Band::Balls.cut(0.14, 3.0, seed, 0.004); // 14 cm wide, 3 m long
+```
+
+`cargo run --release --example wall -- wall.png` cuts a whole bay of a church, and `--example vault
+-- wall.png --view wall` stands in front of it.
+
 ## Whole objects: grown and baked (experimental)
 
 `object.rs` grows a material over a whole mesh and bakes lighting-like terms into its UV

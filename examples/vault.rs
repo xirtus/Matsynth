@@ -1,13 +1,21 @@
-//! A painted vault seen from the floor: `vault OUT.png [--style NAME] [--size WxH] [--step MM]`.
+//! A painted vault seen from the floor: `vault OUT.png [--style NAME] [--view wall] [--size WxH] [--step MM]`.
 //! Two pointed tunnels cross in every bay, and each of the eight panels has a painting of its own.
+use matsynth::carve::Relief;
 use matsynth::field::par_rows;
 use matsynth::material::to_srgb;
 use matsynth::mural::{Page, Style, Web, grow};
 
+mod church;
+
 type V = [f32; 3];
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
 const SPAN: f32 = 6.0; // half the width of the nave
 const BAY: f32 = 3.6; // half the length of a bay
 const RISE: f32 = 7.4;
+/// Half width, sill, springing and tip of the windows.
+const WINDOW: [f32; 4] = [1.75, -6.2, 0.9, 4.1];
 
 /// A pointed arch over half a span: its radius.
 fn radius(a: f32) -> f32 {
@@ -45,6 +53,8 @@ fn panel(a: f32, b: f32, seed: u32, note: u32) -> Web {
 struct Hall {
     long: Vec<Page>,
     side: Vec<Page>,
+    /// Two bays of wall, cut in turn.
+    walls: Vec<Relief>,
 }
 
 /// Ceiling height, and which tunnel it belongs to.
@@ -84,40 +94,166 @@ fn ceiling(x: f32, y: f32) -> f32 {
     z - low
 }
 
-/// The walls as the camera sees them: courses of stone, plain leaded glass.
-fn wall(p: V, d: V) -> V {
+/// Where a ray meets the plane of a wall: along the nave, height, and distance.
+fn to_wall(p: V, d: V) -> (f32, f32, f32) {
     let y = if d[1] > 0.0 { SPAN } else { -SPAN };
     let t = (y - p[1]) / if d[1].abs() < 1e-4 { 1e-4 } else { d[1] };
-    let (x, z) = (p[0] + d[0] * t, p[2] + d[2] * t);
-    let c = sees(p, d);
-    if c[0] > 1.0 {
-        // plain diamond panes
-        let (a, b) = ((x + z * 0.6) / 0.20, (x - z * 0.6) / 0.20);
-        let lead = (a.rem_euclid(1.0) - 0.5).abs().max((b.rem_euclid(1.0) - 0.5).abs()) > 0.44;
-        let k = 0.8 + 0.4 * chance((a.floor() as i32 * 7919 + b.floor() as i32 * 104_729) as u32);
-        return if lead { [0.03; 3] } else { [0.62 * k, 0.70 * k, 0.66 * k] };
+    (p[0] + d[0] * t, p[2] + d[2] * t, t)
+}
+/// The carving at a place on either wall: which bay it is cut for, and where in it.
+fn bay(hall: &Hall, x: f32, z: f32, north: bool) -> (&Relief, [f32; 2], f32) {
+    let k = (x / (2.0 * BAY)).round();
+    let side = if north { 1.0 } else { -1.0 };
+    (&hall.walls[(k as i32 + i32::from(north)).rem_euclid(2) as usize], [(x - k * 2.0 * BAY) * side, z], side)
+}
+/// How far the wall stands into the nave.
+fn stands(hall: &Hall, x: f32, z: f32, north: bool) -> f32 {
+    let (r, q, _) = bay(hall, x, z, north);
+    r.height(q)
+}
+/// Old glass in small panes. Six waves cross in every light; where they stand still the glass is
+/// red and gold, between them blue.
+fn glass(x: f32, z: f32) -> V {
+    let u = x - (x / (2.0 * BAY)).round() * 2.0 * BAY;
+    let (a, b) = ((u + z * 0.7) / 0.105, (u - z * 0.7) / 0.105);
+    let lead = (a.rem_euclid(1.0) - 0.5).abs().max((b.rem_euclid(1.0) - 0.5).abs()) > 0.43;
+    if lead {
+        return [0.012; 3];
     }
-    let row = (z / 0.42).floor();
-    let joint = (z / 0.42 - row - 0.5).abs() > 0.485 || ((x / 0.9 + 0.5 * row.rem_euclid(2.0)).rem_euclid(1.0) - 0.5).abs() > 0.493;
-    let k = 0.85 + 0.3 * chance((((x / 0.9 + 0.5 * row.rem_euclid(2.0)).floor() as i32) * 31 + row as i32 * 6151) as u32);
-    c.map(|v| v * 0.40 * k * if joint { 0.6 } else { 1.0 })
+    let (a, b) = (a.floor() + 0.5, b.floor() + 0.5);
+    let (u, v) = (0.0525 * (a + b), 0.075 * (a - b));
+    let rose = v > 1.15;
+    let c = if rose { [u, v - 2.4] } else { [u.abs() - 0.875, (v / 1.5 - (v / 1.5).round()) * 1.5] };
+    let still = (0..6).map(|k| (std::f32::consts::FRAC_PI_6 * k as f32).sin_cos()).map(|(s, o)| (7.4 * (c[0] * o + c[1] * s)).cos()).sum::<f32>() / 6.0;
+    let k = chance((a as i32 * 7919 + b as i32 * 104_729) as u32);
+    let tone = 0.65 + 0.6 * k;
+    let c = if still > 0.52 {
+        [1.0, 0.72, 0.22]
+    } else if still > 0.14 {
+        [0.80, 0.06, 0.03]
+    } else if still > -0.10 {
+        [0.70, 0.78, 0.74]
+    } else if still > -0.22 {
+        [0.07, 0.42, 0.30]
+    } else {
+        [0.05, 0.13, 0.72]
+    };
+    c.map(|v| v * tone)
 }
 
 /// What a point sees that way: tall windows in both walls, stone between, dim floor.
 fn sees(p: V, d: V) -> V {
-    let wall = if d[1] > 0.0 { SPAN } else { -SPAN };
-    let t = (wall - p[1]) / if d[1].abs() < 1e-4 { 1e-4 } else { d[1] };
-    let (x, z) = (p[0] + d[0] * t, p[2] + d[2] * t);
+    let (x, z, _) = to_wall(p, d);
     let u = x - (x / (2.0 * BAY)).round() * 2.0 * BAY;
     if z < -14.0 {
         return [0.10, 0.075, 0.055];
     }
     if z < 0.0 || z < arch(u, BAY) - 0.9 {
-        let pane = z > -6.0 && u.abs() < 1.9 && (u.abs() - 0.95).abs() < 0.75;
-        let glow = if wall > 0.0 { [3.6, 3.2, 2.6] } else { [2.0, 2.3, 2.9] };
+        let [a, sill, spring, tip] = WINDOW;
+        let half = if z < spring { a } else { a * (1.0 - ((z - spring) / (tip - spring)).min(1.0).powi(2)) };
+        let pane = z > sill && u.abs() < half && u.abs() > 0.05;
+        let glow = if d[1] > 0.0 { [3.6, 3.2, 2.6] } else { [2.0, 2.3, 2.9] };
         return if pane { glow } else { [0.26, 0.225, 0.18] };
     }
     [0.24, 0.20, 0.16]
+}
+
+/// The way to the sun, which stands behind the windows of the north wall.
+const SUN: V = [-0.66, 0.73, 0.17];
+
+/// Follows a ray into the carving of the wall it is heading for. `None` if it passes above it.
+fn wall(hall: &Hall, eye: V, d: V, pixel: u32, nth: u32) -> Option<V> {
+    let north = d[1] > 0.0;
+    let out = if north { -1.0f32 } else { 1.0 };
+    let slope = d[1].abs().max(1e-4);
+    let mut t = (SPAN - 0.34 - out * -eye[1]) / slope;
+    let at = |t: f32| [eye[0] + d[0] * t, eye[1] + d[1] * t, eye[2] + d[2] * t];
+    // how far in front of the stone
+    let gap = |p: V| SPAN - p[1].abs() - stands(hall, p[0], p[2], north);
+    let mut last = t;
+    loop {
+        let g = gap(at(t));
+        if g <= 0.0 {
+            break;
+        }
+        last = t;
+        t += (0.35 * g / slope).min(0.45 * g).max(0.0015);
+    }
+    for _ in 0..8 {
+        let m = 0.5 * (last + t);
+        if gap(at(m)) > 0.0 { last = m } else { t = m }
+    }
+    let p = at(last);
+    if p[2] > arch(p[0] - (p[0] / (2.0 * BAY)).round() * 2.0 * BAY, BAY) + 0.3 {
+        return None;
+    }
+    let (r, q, side) = bay(hall, p[0], p[2], north);
+    if r.height(q) < church::GLASS + 0.004 {
+        let c = glass(p[0], p[2]);
+        let glow = if north { [1.25, 1.12, 0.92] } else { [0.72, 0.84, 1.05] };
+        return Some(std::array::from_fn(|k| c[k] * glow[k]));
+    }
+    let stone = r.at(q);
+    let e = 0.004;
+    let g = [(r.height([q[0] + e, q[1]]) - r.height([q[0] - e, q[1]])) / (2.0 * e) * side, (r.height([q[0], q[1] + e]) - r.height([q[0], q[1] - e])) / (2.0 * e)];
+    let n = norm([-g[0], out, -g[1]]);
+    // does the carving itself stand in the way
+    let clear = |l: V, far: f32| {
+        let mut s = 0.006;
+        while s < far {
+            let h = [p[0] + n[0] * 0.004 + l[0] * s, p[1] + n[1] * 0.004 + l[1] * s, p[2] + n[2] * 0.004 + l[2] * s];
+            let g = gap(h);
+            if g < 0.0 {
+                return false;
+            }
+            if SPAN - h[1].abs() > 0.30 {
+                break;
+            }
+            s += (0.5 * g).max(0.009);
+        }
+        true
+    };
+    let mut light = [0.0f32; 3];
+    // the sun, if it comes in by a window over there
+    if !north {
+        let (a, b) = pair(pixel ^ 0x9e37, nth);
+        let j = [a - 0.5, 0.0, b - 0.5];
+        let l = norm(std::array::from_fn(|k| SUN[k] + 0.02 * j[k]));
+        let (x, z, _) = to_wall(p, l);
+        let face = dot(n, l);
+        if face > 0.0 && z < 6.0 {
+            let (r, q, _) = bay(hall, x, z, true);
+            if r.height(q) < church::GLASS + 0.004 && clear(l, 1.0) {
+                let c = glass(x, z);
+                light = std::array::from_fn(|k| [4.9, 3.6, 2.1][k] * face * (0.45 + 0.35 * c[k]));
+            }
+        }
+    }
+    // the windows of the other wall, three bays of them
+    let [a, sill, _, tip] = WINDOW;
+    const N: u32 = 2;
+    for k in 0..N {
+        let (r1, r2) = pair(pixel, nth * N + k);
+        let bay = (p[0] / (2.0 * BAY)).round() + ((nth * N + k) % 3) as f32 - 1.0;
+        let q = [bay * 2.0 * BAY + a * (2.0 * r1 - 1.0), out * SPAN, lerp(sill, tip, r2)];
+        let l: V = std::array::from_fn(|k| q[k] - p[k]);
+        let far2 = dot(l, l);
+        let l = norm(l);
+        let face = dot(n, l);
+        if face > 0.0 && clear(l, 0.5) {
+            let i = sees(p, l);
+            let much = 3.0 * 2.0 * a * (tip - sill) * face * l[1].abs() / (far2 * std::f32::consts::PI * N as f32);
+            for c in 0..3 {
+                light[c] += if i[0] > 1.0 { i[c] * much } else { 0.0 };
+            }
+        }
+    }
+    // and stone lights stone, less of it deep in the carving, more from below
+    let low = 0.85 - 0.35 * n[2];
+    for c in 0..3 {
+        light[c] += [0.24, 0.19, 0.135][c] * low * stone.open;
+    }
+    Some(std::array::from_fn(|k| stone.albedo[k] * light[k]))
 }
 
 fn norm(a: V) -> V {
@@ -126,6 +262,11 @@ fn norm(a: V) -> V {
 }
 fn dot(a: V, b: V) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+/// Two numbers for the `n`th ray of a pixel; the rays of one pixel spread out evenly.
+fn pair(pixel: u32, n: u32) -> (f32, f32) {
+    let n = n as f32;
+    ((chance(pixel) + n * 0.754_877_7).fract(), (chance(pixel ^ 0x5bd1_e995) + n * 0.569_840_3).fract())
 }
 fn chance(k: u32) -> f32 {
     let mut h = k.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
@@ -140,7 +281,15 @@ fn paint(hall: &Hall, x: f32, y: f32) -> (V, f32, [f32; 2]) {
     let b = boss(x, y);
     if b < 0.46 {
         let a = y.atan2(x - (x / (2.0 * BAY)).round() * 2.0 * BAY);
-        return if !(0.11..=0.40).contains(&b) { gold } else if b > 0.36 { (red, 0.0, [0.0; 2]) } else if b < 0.15 + 0.17 * (4.0 * a).cos().abs() { gold } else { (blue, 0.0, [0.0; 2]) };
+        return if !(0.11..=0.40).contains(&b) {
+            gold
+        } else if b > 0.36 {
+            (red, 0.0, [0.0; 2])
+        } else if b < 0.15 + 0.17 * (4.0 * a).cos().abs() {
+            gold
+        } else {
+            (blue, 0.0, [0.0; 2])
+        };
     }
     let (d, t) = ribs(x, y);
     let (z, of_long) = roof(x, y);
@@ -153,7 +302,13 @@ fn paint(hall: &Hall, x: f32, y: f32) -> (V, f32, [f32; 2]) {
             return gold;
         }
         let s = (run * 1.9 + 0.35 * k).rem_euclid(1.0);
-        return if (s % 0.5) < 0.05 { gold } else if s < 0.5 { (red, 0.0, [0.0; 2]) } else { (blue, 0.0, [0.0; 2]) };
+        return if (s % 0.5) < 0.05 {
+            gold
+        } else if s < 0.5 {
+            (red, 0.0, [0.0; 2])
+        } else {
+            (blue, 0.0, [0.0; 2])
+        };
     }
     let bay = (x / (2.0 * BAY)).round() as i32;
     let u = x - bay as f32 * 2.0 * BAY;
@@ -173,21 +328,23 @@ fn paint(hall: &Hall, x: f32, y: f32) -> (V, f32, [f32; 2]) {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let out = args.next().expect("vault OUT.png [--style NAME] [--size WxH] [--step MM]");
-    let (mut style, mut size, mut step) = (Style::Gilded, (1600usize, 1000usize), 0.005f32);
+    let out = args.next().expect("vault OUT.png [--style NAME] [--view wall] [--size WxH] [--step MM]");
+    let (mut style, mut size, mut step, mut near) = (Style::Gilded, (1600usize, 1000usize), 0.005f32, false);
     while let Some(k) = args.next() {
         let v = args.next().expect("a value");
         match k.as_str() {
             "--style" => style = Style::ALL.into_iter().find(|s| s.name() == v).expect("vine, gilded or night"),
             "--size" => size = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))).expect("WxH"),
+            "--view" => near = v == "wall",
             "--step" => step = v.parse::<f32>().expect("millimetres") / 1000.0,
             _ => panic!("unknown option {k}"),
         }
     }
+    let walls = [1, 2].map(|seed| church::Wall { half: BAY, foot: -12.0, top: 7.6, window: WINDOW, seed }.cut(step.max(0.004))).into();
     let pages = |a: f32, b: f32, s: u32| (0..8).map(|k| grow(&panel(a, b, s + k, 3 + k / 4), style).paint(step)).collect::<Vec<_>>();
-    let hall = Hall { long: pages(SPAN, BAY, 1), side: pages(BAY, SPAN, 21) };
-    let eye = [0.0f32, -0.35, -9.5];
-    let look = norm([0.50, 0.0, 0.80]);
+    let hall = Hall { long: pages(SPAN, BAY, 1), side: pages(BAY, SPAN, 21), walls };
+    // up into the vault, or straight at the wall beside a window
+    let (eye, look, field) = if near { ([1.2f32, 0.6, -5.6], norm([0.40, -0.86, 0.62]), 1.05f32) } else { ([0.0, -0.35, -9.5], norm([0.50, 0.0, 0.80]), 1.55) };
     let right = norm([look[1], -look[0], 0.0]);
     let up = [right[1] * look[2] - right[2] * look[1], right[2] * look[0] - right[0] * look[2], right[0] * look[1] - right[1] * look[0]];
     let (w, h) = size;
@@ -199,7 +356,7 @@ fn main() {
             for s in 0..AA * AA {
                 let sx = (px as f32 + ((s % AA) as f32 + 0.5) / AA as f32) / w as f32 - 0.5;
                 let sy = 0.5 - (py as f32 + ((s / AA) as f32 + 0.5) / AA as f32) / h as f32;
-                let (fx, fy) = (sx * 1.55, sy * 1.55 * h as f32 / w as f32);
+                let (fx, fy) = (sx * field, sy * field * h as f32 / w as f32);
                 let d = norm(std::array::from_fn(|k| look[k] + right[k] * fx + up[k] * fy));
                 let mut t = if d[2] > 0.02 { -eye[2] / d[2] * 0.72 } else { f32::MAX };
                 let at = |t: f32| [eye[0] + d[0] * t, eye[1] + d[1] * t, eye[2] + d[2] * t];
@@ -215,7 +372,7 @@ fn main() {
                     t += (gap * 0.35).clamp(0.02, 0.6);
                 }
                 if !hit {
-                    let c = wall(eye, d);
+                    let c = wall(&hall, eye, d, (py * w + px) as u32, s).unwrap_or([0.1; 3]);
                     for k in 0..3 {
                         sum[k] += c[k].min(1.4);
                     }
@@ -237,7 +394,7 @@ fn main() {
                 const N: u32 = 6;
                 for k in 0..N {
                     let id = (py * w + px) as u32 * 997 + s * 31 + k;
-                    let (r1, r2) = (chance(id), chance(id ^ 0x5bd1_e995));
+                    let (r1, r2) = pair((py * w + px) as u32, s * N + k);
                     let (ph, r) = (r1 * std::f32::consts::TAU, r2.sqrt());
                     let v = [r * ph.cos(), r * ph.sin(), (1.0 - r2).sqrt()];
                     let tx = norm(if n[0].abs() < 0.8 { [1.0 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]] } else { [-n[1] * n[0], 1.0 - n[1] * n[1], -n[1] * n[2]] });
