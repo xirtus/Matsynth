@@ -8,12 +8,13 @@ fn mean(name: &str, px: f32) -> [f32; 3] {
     let c = cloth(name).unwrap();
     let mut r = Rng::new(9);
     let n = 30_000;
-    let mut s = [0.0f32; 3];
+    let (mut s, mut all) = ([0.0f32; 3], 0.0);
     for _ in 0..n {
         let l = look(&c, &Spot { uv: [r.range(0.02, 0.34), r.range(0.0, 0.42)], px, ..Default::default() });
-        s = std::array::from_fn(|k| s[k] + l.albedo[k] / n as f32);
+        s = std::array::from_fn(|k| s[k] + l.albedo[k] * l.cover);
+        all += l.cover;
     }
-    s
+    s.map(|v| v / all)
 }
 
 #[test]

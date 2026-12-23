@@ -42,6 +42,7 @@ pub mod carve;
 pub mod cloth;
 pub mod pile;
 pub mod hide;
+pub mod knit;
 pub mod strand;
 pub mod ceiling;
 pub mod chamber;

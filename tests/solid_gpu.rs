@@ -182,13 +182,13 @@ fn the_shader_grows_the_same_ground() {
 }
 
 const CLOTH_MAIN: &str = "
-struct Ask { uv: vec2f, px: f32, seed: u32, width: f32, wear: f32, kind: u32, pad: u32 };
+struct Ask { uv: vec2f, px: f32, seed: u32, width: f32, wear: f32, kind: u32, rip: f32 };
 @group(0) @binding(0) var<storage, read> points: array<Ask>;
 @group(0) @binding(1) var<storage, read_write> seen: array<ClothLook>;
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
     if (id.x < arrayLength(&points)) {
         let p = points[id.x];
-        seen[id.x] = cloth_look(p.kind, ClothSpot(p.uv, p.px, p.seed, p.width, p.wear));
+        seen[id.x] = cloth_look(p.kind, ClothSpot(p.uv, p.px, p.seed, p.width, p.wear, p.rip));
     }
 }";
 
@@ -199,7 +199,7 @@ fn the_shader_weaves_the_same_cloth() {
     for (kind, (name, c)) in cloth::CLOTHS.iter().enumerate() {
         let mut r = Rng::new(kind as u64 + 3);
         let at: Vec<Spot> = (0..N)
-            .map(|i| Spot { uv: [r.range(-1.0, 1.0), r.range(-1.0, 1.0)], px: [0.00002, 0.0001, 0.0004, 0.003][i % 4], seed: (r.f() * 1e9) as u32, width: 0.65, wear: if i % 3 == 0 { r.f() } else { 0.0 } })
+            .map(|i| Spot { uv: [r.range(-1.0, 1.0), r.range(-1.0, 1.0)], px: [0.00002, 0.0001, 0.0004, 0.003][i % 4], seed: (r.f() * 1e9) as u32, width: 0.65, wear: if i % 3 == 0 { r.f() } else { 0.0 }, rip: if i % 5 == 0 { r.f() } else { 0.0 } })
             .collect();
         let mut bytes: Vec<u8> = Vec::with_capacity(N * 32);
         for a in &at {
@@ -207,14 +207,14 @@ fn the_shader_weaves_the_same_cloth() {
             bytes.extend(a.seed.to_ne_bytes());
             [a.width, a.wear].iter().for_each(|v| bytes.extend(v.to_ne_bytes()));
             bytes.extend((kind as u32).to_ne_bytes());
-            bytes.extend([0; 4]);
+            bytes.extend(a.rip.to_ne_bytes());
         }
-        // vec3 albedo, height, open, cover, rough, pad, vec2 along, thread, pad
+        // vec3 albedo, height, open, cover, rough, pad, vec2 along, metal, thread
         let v = card.run(&bytes, (N * 48) as u64);
         let (mut mean, mut off, mut deep) = (0.0f64, 0usize, 0usize);
         for (a, g) in at.iter().zip(v.chunks_exact(12)) {
             let l = cloth::look(c, a);
-            let d = (0..3).map(|k| (l.albedo[k] - g[k]).abs()).fold((l.cover - g[5]).abs().max((l.rough - g[6]).abs()), f32::max);
+            let d = (0..3).map(|k| (l.albedo[k] - g[k]).abs()).fold((l.cover - g[5]).abs().max((l.rough - g[6]).abs().max((l.metal - g[10]).abs())), f32::max);
             mean += f64::from(d) / N as f64;
             off += usize::from(!(d < 0.01));
             deep += usize::from(!((l.height - g[3]).abs() < 0.00002));
