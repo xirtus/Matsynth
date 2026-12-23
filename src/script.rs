@@ -40,8 +40,11 @@ fn letter(c: char) -> (Vec<Vec<P>>, f32) {
         'ü' => (dots(letter('u').0), 3.6),
         'v' => (s(&[&[[-0.4, 5.0], [0.0, 4.2], [0.0, 1.0], [1.1, 0.2], [2.2, 1.1], [2.2, 3.6], [1.3, 4.6]]]), 3.2),
         'w' => (s(&[&[[-0.4, 5.0], [0.0, 4.2], [0.0, 1.0], [1.0, 0.2], [2.1, 1.0]], &[[1.7, 5.0], [2.1, 4.2], [2.1, 1.0], [3.2, 0.2], [4.2, 1.1], [4.2, 3.6], [3.4, 4.6]]]), 5.3),
+        'x' => (s(&[&[[-0.3, 4.6], [0.3, 4.2], [1.7, 0.6], [2.3, 0.3]], &[[2.0, 4.6], [0.2, 0.6], [-0.4, -0.4]], &[[0.2, 2.5], [1.8, 2.5]]]), 3.0),
         'z' => (s(&[&[[0.0, 4.2], [1.9, 4.4], [0.2, 0.6], [1.1, 0.2], [2.0, 0.7]]]), 2.9),
         'C' => (s(&[&[[2.8, 5.8], [1.6, 6.7], [0.2, 5.5], [0.2, 1.3], [1.5, 0.2], [2.9, 1.2]], &[[1.5, 6.0], [1.5, 1.2]]]), 3.9),
+        'D' => (s(&[&[[-0.3, 5.9], [0.8, 6.7], [2.2, 6.2], [3.0, 5.0], [3.0, 1.6], [1.5, 0.2], [0.2, 1.0]], &[[0.4, 5.6], [0.4, 0.8]], &[[1.6, 5.6], [1.6, 1.3]]]), 4.1),
+        'E' => (s(&[&[[2.8, 5.9], [1.6, 6.7], [0.2, 5.4], [0.2, 1.4], [1.5, 0.2], [2.9, 1.2]], &[[0.2, 3.4], [2.4, 3.9]], &[[1.5, 6.0], [1.5, 1.2]]]), 3.8),
         'F' => (s(&[&[[3.0, 6.2], [1.6, 6.7], [0.5, 5.9], [0.5, 1.0], [-0.3, 0.2]], &[[0.5, 3.6], [2.2, 3.9]], &[[1.6, 6.0], [1.6, 2.0]]]), 3.5),
         'G' => (s(&[&[[2.8, 5.8], [1.6, 6.7], [0.2, 5.5], [0.2, 1.3], [1.5, 0.2], [2.9, 1.2], [2.9, 3.2], [2.0, 3.8]], &[[1.5, 6.0], [1.5, 1.2]]]), 4.1),
         'J' => (s(&[&[[0.0, 6.0], [1.2, 6.7], [2.4, 6.2], [2.4, 0.8], [1.3, -0.4], [0.1, 0.4]], &[[1.3, 5.8], [1.3, 1.2]]]), 3.6),
@@ -136,7 +139,7 @@ mod tests {
 
     #[test]
     fn every_letter_of_the_captions_can_be_written() {
-        for c in "Jesus betet am Ölberg wird zum Tode verurteilt Kreuz nimmt auf sich fällt begegnet Mutter Simon hilft tragen Veronika reicht Schweißtuch tröstet Frauen dritten entkleidet genagelt stirbt vom genommen ins Grab gelegt Christus auferstanden Mal"
+        for c in "Jesus betet am Ölberg wird zum Tode verurteilt Kreuz nimmt auf sich fällt begegnet Mutter Simon hilft tragen Veronika reicht Schweißtuch tröstet Frauen dritten entkleidet genagelt stirbt vom genommen ins Grab gelegt Christus auferstanden Mal ist geboren Gloria in excelsis Deo Ehre sei Gott"
             .chars()
             .filter(|c| *c != ' ')
         {
