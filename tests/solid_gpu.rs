@@ -2,7 +2,8 @@
 //! and state, looked at by both. Needs an adapter (`apt install mesa-vulkan-drivers` has one).
 #![cfg(feature = "gpu")]
 use matsynth::rng::Rng;
-use matsynth::solid::{At, Face, Matter, SOLID_WGSL, look};
+use matsynth::earth::{self, EARTH_WGSL, Earth, Here};
+use matsynth::solid::{At, Face, Matter, SOLID_WGSL, TOOLS_WGSL, look};
 use wgpu::util::DeviceExt;
 
 const N: usize = 6000;
@@ -41,13 +42,53 @@ fn points(m: Matter) -> Vec<At> {
         .collect()
 }
 
+/// Runs a compute shader over the bytes of its binding 0 and gives back binding 1.
+struct Card {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    pipe: wgpu::ComputePipeline,
+}
+
+impl Card {
+    fn new(source: String) -> Self {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).expect("adapter");
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).expect("device");
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(source.into()) });
+        let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
+        Self { device, queue, pipe }
+    }
+
+    fn run(&self, points: &[u8], size: u64) -> Vec<f32> {
+        let device = &self.device;
+        let input = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: points, usage: wgpu::BufferUsages::STORAGE });
+        let buf = |usage| device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false });
+        let out = buf(wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC);
+        let back = buf(wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ);
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.pipe.get_bind_group_layout(0),
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: input.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: out.as_entire_binding() }],
+        });
+        let mut enc = device.create_command_encoder(&Default::default());
+        {
+            let mut pass = enc.begin_compute_pass(&Default::default());
+            pass.set_pipeline(&self.pipe);
+            pass.set_bind_group(0, &bind, &[]);
+            pass.dispatch_workgroups(N.div_ceil(64) as u32, 1, 1);
+        }
+        enc.copy_buffer_to_buffer(&out, 0, &back, 0, size);
+        self.queue.submit([enc.finish()]);
+        back.slice(..).map_async(wgpu::MapMode::Read, |r| r.expect("map"));
+        device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
+        let data = back.slice(..).get_mapped_range().expect("mapped").to_vec();
+        data.chunks_exact(4).map(|c| f32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect()
+    }
+}
+
 #[test]
 fn the_shader_grows_the_same_materials() {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).expect("adapter");
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).expect("device");
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(format!("{SOLID_WGSL}\n{MAIN}").into()) });
-    let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
+    let card = Card::new(format!("{SOLID_WGSL}\n{MAIN}"));
     let mut bad = Vec::new();
     for &m in Matter::ALL {
         let at = points(m);
@@ -67,30 +108,8 @@ fn the_shader_grows_the_same_materials() {
             }
         }
         assert_eq!(bytes.len(), N * 96);
-        let input = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: &bytes, usage: wgpu::BufferUsages::STORAGE });
-        let size = (N * 48) as u64;
-        let buf = |usage| device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false });
-        let out = buf(wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC);
-        let back = buf(wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ);
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &pipe.get_bind_group_layout(0),
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: input.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: out.as_entire_binding() }],
-        });
-        let mut enc = device.create_command_encoder(&Default::default());
-        {
-            let mut pass = enc.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&pipe);
-            pass.set_bind_group(0, &bind, &[]);
-            pass.dispatch_workgroups(N.div_ceil(64) as u32, 1, 1);
-        }
-        enc.copy_buffer_to_buffer(&out, 0, &back, 0, size);
-        queue.submit([enc.finish()]);
-        back.slice(..).map_async(wgpu::MapMode::Read, |r| r.expect("map"));
-        device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
-        let data = back.slice(..).get_mapped_range().expect("mapped").to_vec();
-        // vec3 albedo, pad, vec3 normal, rough, height -> 48 bytes with the struct's alignment
-        let v: Vec<f32> = data.chunks_exact(4).map(|c| f32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect();
+        // vec3 albedo, pad, vec3 normal, rough, height, metal -> 48 bytes with the alignment
+        let v = card.run(&bytes, (N * 48) as u64);
         let stride = 12;
         let (mut mean, mut off, mut tilt) = (0.0f64, 0usize, 0usize);
         for (a, g) in at.iter().zip(v.chunks_exact(stride)) {
@@ -104,6 +123,57 @@ fn the_shader_grows_the_same_materials() {
         println!("{:13} mean difference {mean:.5}, colour off at {off} of {N}, normal off at {tilt}", m.name());
         if off > N / 100 || tilt > N / 50 {
             bad.push(m.name());
+        }
+    }
+    assert!(bad.is_empty(), "the shader and the Rust disagree on {bad:?}");
+}
+
+const EARTH_MAIN: &str = "
+@group(0) @binding(0) var<storage, read> points: array<EarthAt>;
+@group(0) @binding(1) var<storage, read_write> seen: array<EarthLook>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+    if (id.x < arrayLength(&points)) { seen[id.x] = earth_look(points[id.x]); }
+}";
+
+#[test]
+fn the_shader_grows_the_same_ground() {
+    let card = Card::new(format!("{TOOLS_WGSL}\n{EARTH_WGSL}\n{EARTH_MAIN}"));
+    let mut bad = Vec::new();
+    for &e in Earth::ALL {
+        let mut r = Rng::new(e.id() as u64 + 3);
+        let at: Vec<Here> = (0..N)
+            .map(|i| Here {
+                p: [r.range(-30.0, 30.0), r.range(-1.0, 1.0), r.range(-30.0, 30.0)],
+                n: if i % 3 == 0 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] },
+                deep: r.range(-0.1, 0.8).max(0.0),
+                px: [0.0003, 0.001, 0.01][i % 7 % 3],
+                loose: r.range(-20.0, 20.0).max(0.0),
+                sat: r.f(),
+                film: r.range(-0.02, 0.01).max(0.0),
+                wear: r.f(),
+                cover: r.f(),
+            })
+            .collect();
+        let mut bytes: Vec<u8> = Vec::with_capacity(N * 64);
+        for a in &at {
+            let f = |v: f32| v.to_ne_bytes();
+            [a.p[0], a.p[1], a.p[2], a.deep, a.n[0], a.n[1], a.n[2], a.px].iter().for_each(|v| bytes.extend(f(*v)));
+            bytes.extend(e.id().to_ne_bytes());
+            [a.loose, a.sat, a.film, a.wear, a.cover, 0.0, 0.0].iter().for_each(|v| bytes.extend(f(*v)));
+        }
+        let v = card.run(&bytes, (N * 32) as u64);
+        let (mut mean, mut off, mut tilt) = (0.0f64, 0usize, 0usize);
+        for (a, g) in at.iter().zip(v.chunks_exact(8)) {
+            let c = earth::look(e, a);
+            let d = (0..3).map(|k| (c.albedo[k] - g[k]).abs()).fold((c.rough - g[3]).abs(), f32::max);
+            let dn = (0..3).map(|k| (c.normal[k] - g[4 + k]).abs()).fold(0.0, f32::max);
+            mean += f64::from(d) / N as f64;
+            off += usize::from(!(d < 0.002));
+            tilt += usize::from(!(dn < 0.02));
+        }
+        println!("{:13} mean difference {mean:.5}, colour off at {off} of {N}, normal off at {tilt}", e.name());
+        if off > N / 100 || tilt > N / 50 {
+            bad.push(e.name());
         }
     }
     assert!(bad.is_empty(), "the shader and the Rust disagree on {bad:?}");

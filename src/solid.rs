@@ -28,7 +28,11 @@ use worn::{brushed, floorboard, scuffed};
 /// The same materials for a graphics card, WGSL without bindings: `solid_look(SolidAt) -> SolidLook`.
 /// Every name starts with `solid_` or `Solid`, so it can be pasted beside any other shader. Fill
 /// `SolidAt::tint` with [`Matter::tint`] when nobody chose a colour.
-pub const SOLID_WGSL: &str = include_str!("shaders/solid.wgsl");
+pub const SOLID_WGSL: &str = concat!(include_str!("shaders/tools.wgsl"), include_str!("shaders/solid.wgsl"));
+
+/// Only the noise and helpers at the top of [`SOLID_WGSL`], for a shader that wants
+/// [`crate::earth::EARTH_WGSL`] without the building materials.
+pub const TOOLS_WGSL: &str = include_str!("shaders/tools.wgsl");
 
 /// What made the face being looked at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -195,29 +199,29 @@ pub struct Look {
 // ---------------------------------------------------------------------------------------------
 // Small tools. The shader has the same ones, line for line.
 
-fn add(a: V, b: V) -> V {
+pub(crate) fn add(a: V, b: V) -> V {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
-fn mul(a: V, k: f32) -> V {
+pub(crate) fn mul(a: V, k: f32) -> V {
     a.map(|v| v * k)
 }
-fn tone(a: V, b: V) -> V {
+pub(crate) fn tone(a: V, b: V) -> V {
     [a[0] * b[0], a[1] * b[1], a[2] * b[2]]
 }
-fn dot(a: V, b: V) -> f32 {
+pub(crate) fn dot(a: V, b: V) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-fn mix(a: V, b: V, t: f32) -> V {
+pub(crate) fn mix(a: V, b: V, t: f32) -> V {
     std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
 }
-fn lerp(a: f32, b: f32, t: f32) -> f32 {
+pub(crate) fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
-fn ss(a: f32, b: f32, x: f32) -> f32 {
+pub(crate) fn ss(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
-fn hash(x: i32, y: i32, z: i32) -> u32 {
+pub(crate) fn hash(x: i32, y: i32, z: i32) -> u32 {
     let mut h = (x as u32).wrapping_mul(0x8da6_b343).wrapping_add((y as u32).wrapping_mul(0xd816_3841)).wrapping_add((z as u32).wrapping_mul(0xcb1a_b31f));
     h ^= h >> 15;
     h = h.wrapping_mul(0x2c1b_3c6d);
@@ -225,18 +229,18 @@ fn hash(x: i32, y: i32, z: i32) -> u32 {
     h = h.wrapping_mul(0x297a_2d39);
     h ^ (h >> 15)
 }
-fn unit(h: u32) -> f32 {
+pub(crate) fn unit(h: u32) -> f32 {
     (h >> 8) as f32 / 16_777_216.0
 }
 /// A random number of the piece.
 fn own(seed: u32, k: i32) -> f32 {
     unit(hash(seed as i32, k, 4177))
 }
-fn three(h: u32) -> V {
+pub(crate) fn three(h: u32) -> V {
     [(h & 1023) as f32 / 1023.0, ((h >> 10) & 1023) as f32 / 1023.0, ((h >> 20) & 1023) as f32 / 1023.0]
 }
 /// Gradient noise, about -1..1.
-fn noise(p: V) -> f32 {
+pub(crate) fn noise(p: V) -> f32 {
     let i = p.map(|v| v.floor());
     let f: V = std::array::from_fn(|k| p[k] - i[k]);
     let u = f.map(|t| t * t * t * (t * (t * 6.0 - 15.0) + 10.0));
@@ -249,15 +253,15 @@ fn noise(p: V) -> f32 {
     let b = lerp(lerp(g(0, 0, 1), g(1, 0, 1), u[0]), lerp(g(0, 1, 1), g(1, 1, 1), u[0]), u[1]);
     lerp(a, b, u[2])
 }
-fn fbm3(p: V) -> f32 {
+pub(crate) fn fbm3(p: V) -> f32 {
     noise(p) + 0.5 * noise(add(mul(p, 2.03), [17.3, 5.1, 9.7])) + 0.25 * noise(add(mul(p, 4.11), [3.7, 41.3, 23.9]))
 }
 /// Detail of wavelength `w` fades before it gets finer than the pixels.
-fn keep(w: f32, px: f32) -> f32 {
+pub(crate) fn keep(w: f32, px: f32) -> f32 {
     ss(1.0, 3.0, w / px.max(1e-6))
 }
 /// Grains packed tight: distance to the nearest border (cells), then three random numbers.
-fn grains(p: V) -> [f32; 4] {
+pub(crate) fn grains(p: V) -> [f32; 4] {
     let i = p.map(|v| v.floor());
     let f: V = std::array::from_fn(|k| p[k] - i[k]);
     let c = i.map(|v| v as i32);
@@ -282,10 +286,10 @@ fn grains(p: V) -> [f32; 4] {
 
 /// Colour, roughness and height at a point, before the height is turned into a normal.
 #[derive(Clone, Copy)]
-struct Raw {
-    c: V,
-    r: f32,
-    h: f32,
+pub(crate) struct Raw {
+    pub(crate) c: V,
+    pub(crate) r: f32,
+    pub(crate) h: f32,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -934,6 +938,6 @@ pub fn look(m: Matter, a: &At) -> Look {
     Look { albedo: w.c.map(|v| v.clamp(0.003, 0.92)), normal: n, rough: w.r.clamp(0.04, 1.0), height: w.h, metal: metalness(m, a) }
 }
 
-fn unit3(a: V) -> V {
+pub(crate) fn unit3(a: V) -> V {
     mul(a, 1.0 / dot(a, a).sqrt().max(1e-9))
 }

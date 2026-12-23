@@ -147,6 +147,25 @@ new to worn out (paint leaves the edges first, floors lose their finish). Draw y
 cargo run --release --example solids -- sheet.png [--burn 0.7] [--wet 1] [--wear 0.5] [--flat] [pine brick ...]
 ```
 
+## Earth: ground with something under it
+
+`earth.rs` does the same for soil. It knows how deep a point lies below the untouched surface,
+so a footprint, a trench wall and the heap beside it each show the right layer: thatch, topsoil
+with roots, subsoil, the rock below. Six soils: forest, loam, garden bed, clay, sandy, chalk.
+
+![Forest, loam and clay: overgrown to trodden, a puddle drying out, a trench wall, loose spoil](docs/solid/earth.jpg)
+
+```rust
+use matsynth::earth::{Earth, Here, look};
+let l = look(Earth::Clay, &Here { p, n, deep, px, loose, sat, film, wear, cover });
+```
+
+The state is what Foreplay's shared ground map (`foreplay-ground`) holds: loose soil, water in
+the pores and on top, wear, living cover. `EARTH_WGSL` is the shader twin: paste it after
+`TOOLS_WGSL` (or after all of `SOLID_WGSL`) and call `earth_look(EarthAt)`. The cover is for
+ground seen from standing height or further; up close, draw real blades over it.
+`cargo run --release --example earth -- sheet.png [--wide 0.2] [clay ...]` draws a sheet.
+
 ## Whole objects: grown and baked (experimental)
 
 `object.rs` grows a material over a whole mesh and bakes lighting-like terms into its UV
