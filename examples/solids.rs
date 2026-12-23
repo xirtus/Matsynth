@@ -1,6 +1,6 @@
-//! Swatches of the solid materials: `solids OUT.png [--burn B] [--wet W] [--flat] [MATTER ...]`.
+//! Swatches of the solid materials: `solids OUT.png [--burn B] [--wet W] [--wear W] [--wide M] [--flat] [MATTER ...]`.
 //! `--flat` draws the plain colour, without light, to hold against a scan.
-//! A row for each: 30 cm of its good side, 5 cm close up, the end sawn off, the end snapped off.
+//! A row for each: 30 cm (or `--wide` metres) of its good side, 5 cm close up, the end sawn off, the end snapped off.
 use matsynth::field::par_rows;
 use matsynth::solid::{At, Face, Look, Matter, look};
 
@@ -33,18 +33,21 @@ fn half(m: Matter) -> [f32; 3] {
         Matter::Felt => [1.0, 0.45, 0.0008],
         Matter::Housewrap => [1.4, 1.35, 0.0003],
         Matter::Stone => [0.14, 0.055, 0.02],
+        Matter::Floorboard => [1.22, 0.066, 0.011],
     }
 }
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let out = args.next().expect("solids OUT.png [--burn B] [--wet W] [--flat] [MATTER ...]");
-    let (mut burn, mut wet, mut flat, mut names) = (0.0f32, 0.0f32, false, Vec::new());
+    let out = args.next().expect("solids OUT.png [--burn B] [--wet W] [--wear W] [--wide M] [--flat] [MATTER ...]");
+    let (mut burn, mut wet, mut wear, mut first, mut flat, mut names) = (0.0f32, 0.0f32, 0.0f32, 0.30f32, false, Vec::new());
     while let Some(a) = args.next() {
         let mut num = || args.next().and_then(|v| v.parse().ok()).expect("a number");
         match a.as_str() {
             "--burn" => burn = num(),
             "--wet" => wet = num(),
+            "--wear" => wear = num(),
+            "--wide" => first = num(),
             "--flat" => flat = true,
             _ => names.push(a),
         }
@@ -60,7 +63,7 @@ fn main() {
             let view = x / N;
             let (u, v) = ((x % N) as f32 / N as f32 - 0.5, 0.5 - (y % N) as f32 / N as f32);
             // end views fit the piece
-            let wide = [0.30, 0.05, (2.1 * half[1]).min(0.10), (2.1 * half[1]).min(0.10)][view];
+            let wide = [first, 0.05, (2.1 * half[1]).min(0.10), (2.1 * half[1]).min(0.10)][view];
             let step = wide / N as f32;
             let mut sum = [0.0f32; 3];
             for s in 0..4 {
@@ -71,13 +74,13 @@ fn main() {
                     let p = [a + half[0] * 0.3 - cell[0] * 2.0 * half[0], b - cell[1] * 2.0 * half[1], half[2]];
                     let gap = (half[0] - p[0].abs()).min(half[1] - p[1].abs()) < 0.0006;
                     let seed = 11 + (cell[0] * 31.0 + cell[1] * 7.0) as i32 as u32;
-                    let l = look(m, &At { p, half, seed, px: step * 0.5, burn, wet, ..At::default() });
+                    let l = look(m, &At { p, half, seed, px: step * 0.5, burn, wet, wear, ..At::default() });
                     if gap { [0.02; 3] } else { lit(l, l.normal) }
                 } else if b.abs() > half[2] || a.abs() > half[1] {
                     [0.10, 0.11, 0.12]
                 } else {
                     let face = if view == 2 { Face::Sawn } else { Face::Broken };
-                    let l = look(m, &At { p: [half[0] * 0.8, a, b], n: [1.0, 0.0, 0.0], half, seed: 11, px: step * 0.5, face, burn, wet, ..At::default() });
+                    let l = look(m, &At { p: [half[0] * 0.8, a, b], n: [1.0, 0.0, 0.0], half, seed: 11, px: step * 0.5, face, burn, wet, wear, ..At::default() });
                     lit(l, [l.normal[1], l.normal[2], l.normal[0]])
                 };
                 for k in 0..3 {

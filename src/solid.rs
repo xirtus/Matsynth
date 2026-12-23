@@ -22,6 +22,8 @@ type V = [f32; 3];
 
 mod fittings;
 use fittings::{carpet, felt, granite, housewrap, leather, linen, metal, porcelain, quartz, rust, stone};
+mod worn;
+use worn::{brushed, floorboard, scuffed};
 
 /// The same materials for a graphics card, WGSL without bindings: `solid_look(SolidAt) -> SolidLook`.
 /// Every name starts with `solid_` or `Solid`, so it can be pasted beside any other shader. Fill
@@ -107,6 +109,8 @@ matters! {
     Housewrap = "housewrap",
     /// Split-faced veneer stone, its beds along `x`. `tint` is the stone.
     Stone = "stone",
+    /// Old plank floor, nailed and walked on. `tint` is its age: what it does to fresh pine.
+    Floorboard = "floorboard",
 }
 
 impl Matter {
@@ -136,6 +140,7 @@ impl Matter {
             Matter::Porcelain => [0.80, 0.80, 0.78],
             Matter::Housewrap => [0.80, 0.81, 0.82],
             Matter::Stone => [0.30, 0.255, 0.20],
+            Matter::Floorboard => [0.60, 0.50, 0.40],
             _ => [1.0; 3],
         }
     }
@@ -162,11 +167,14 @@ pub struct At {
     pub burn: f32,
     /// Water soaked in: 0 dry, 1 full.
     pub wet: f32,
+    /// Years of hands and feet: 0 new, 1 worn out. Paint goes from the edges of a
+    /// [`Matter::PaintedWood`] piece and chips; oak, maple and floorboards lose their finish.
+    pub wear: f32,
 }
 
 impl Default for At {
     fn default() -> Self {
-        Self { p: [0.0; 3], n: [0.0, 0.0, 1.0], half: [0.5, 0.05, 0.01], seed: 1, px: 0.0002, face: Face::Finished, tint: None, burn: 0.0, wet: 0.0 }
+        Self { p: [0.0; 3], n: [0.0, 0.0, 1.0], half: [0.5, 0.05, 0.01], seed: 1, px: 0.0002, face: Face::Finished, tint: None, burn: 0.0, wet: 0.0, wear: 0.0 }
     }
 }
 
@@ -766,7 +774,7 @@ fn weather(m: Matter, a: &At, p: V, mut w: Raw) -> Raw {
         // it takes hold in patches
         let at = add(p, [own(a.seed, 51) * 30.0, 0.0, 0.0]);
         let b = (a.burn * 1.25 + 0.28 * fbm3(mul(at, 11.0)) * (a.burn * 6.0).min(1.0)).clamp(0.0, 1.0);
-        let wood = matches!(m, Matter::Pine | Matter::Oak | Matter::Maple | Matter::PaintedWood | Matter::Osb);
+        let wood = matches!(m, Matter::Pine | Matter::Oak | Matter::Maple | Matter::PaintedWood | Matter::Osb | Matter::Floorboard);
         let paper = m == Matter::Drywall || m == Matter::Batt;
         let mineral = matches!(m, Matter::Brick | Matter::Mortar | Matter::Concrete | Matter::Tile | Matter::Granite | Matter::Quartz | Matter::Porcelain | Matter::Stone);
         let cloth = matches!(m, Matter::Carpet | Matter::Linen | Matter::Leather | Matter::Felt | Matter::Housewrap);
@@ -861,11 +869,11 @@ fn plain(m: Matter, a: &At, p: V) -> Raw {
     match m {
         Matter::Pine => worked(a, p, wood(&PINE, a, p)),
         Matter::Oak if bare => worked(a, p, wood(&OAK, a, p)),
-        Matter::Oak => varnish(wood(&OAK, a, p), 0.34, 0.55),
+        Matter::Oak => scuffed(a, p, varnish(wood(&OAK, a, p), 0.34, 0.55)),
         Matter::Maple if bare => worked(a, p, wood(&MAPLE, a, p)),
-        Matter::Maple => varnish(wood(&MAPLE, a, p), 0.30, 0.8),
+        Matter::Maple => scuffed(a, p, varnish(wood(&MAPLE, a, p), 0.30, 0.8)),
         Matter::PaintedWood if bare => worked(a, p, wood(&PINE, a, p)),
-        Matter::PaintedWood => paint(a, p, tint, wood(&PINE, a, p).h * 0.5, true),
+        Matter::PaintedWood => brushed(a, p, tint),
         Matter::FibreCement if bare || a.n[2] < 0.5 => {
             // grey cement with cellulose fibre in thin sheets
             let l = noise([p[0] * 50.0, p[1] * 50.0, p[2] * 2600.0]);
@@ -899,6 +907,7 @@ fn plain(m: Matter, a: &At, p: V) -> Raw {
         Matter::Felt => felt(a, p),
         Matter::Housewrap => housewrap(a, p, tint),
         Matter::Stone => stone(a, p, tint),
+        Matter::Floorboard => floorboard(a, p, tint),
     }
 }
 

@@ -35,6 +35,7 @@ fn points(m: Matter) -> Vec<At> {
                 tint: None,
                 burn: if state == 3 { r.f() } else { 0.0 },
                 wet: if state == 4 { r.f() } else { 0.0 },
+                wear: if state >= 2 { r.f() } else { 0.0 },
             }
         })
         .collect()
@@ -61,7 +62,7 @@ fn the_shader_grows_the_same_materials() {
             for v in [m.id(), a.seed, a.face as u32] {
                 bytes.extend(v.to_ne_bytes());
             }
-            for v in [a.px, a.burn, a.wet, 0.0, 0.0, 0.0] {
+            for v in [a.px, a.burn, a.wet, a.wear, 0.0, 0.0] {
                 bytes.extend(f(v));
             }
         }
