@@ -205,6 +205,27 @@ let frieze = Band::Balls.cut(0.14, 3.0, seed, 0.004); // 14 cm wide, 3 m long
 `cargo run --release --example wall -- wall.png` cuts a whole bay of a church, and `--example vault
 -- wall.png --view wall` stands in front of it.
 
+## Carpets: tied knot by knot
+
+`carpet.rs` designs a carpet for its size and ties it, one dye to the knot: Persian `Medallion` and
+`Blossom`, Turkish `Star` and `Prayer`, each in three colourways. Borders hold a whole number of
+repeats and turn their corners, and vines are grown for the field that is left. `look` gives the
+wool at any distance: single tufts with their depth up close, whole knots averaged far off, dye
+lots that drift, worn paths and a fringe.
+
+![Four carpets](docs/carpet/four.jpg)
+![A Persian medallion carpet in window light](docs/carpet/floor.jpg)
+
+```rust
+use matsynth::carpet::{Design, weave};
+let carpet = weave(Design::Medallion, [1.7, 2.6], seed); // 1.2 million knots, ~0.1 s
+let wool = carpet.look([x, y], px); // colour, roughness, height, cover
+let page = carpet.page(0.002); // or all of it as texels
+```
+
+`cargo run --release --example carpet -- sheet.png` lays them side by side, `--example carpet_floor
+-- floor.png [--view near] [star]` puts one on a floor.
+
 ## Whole objects: grown and baked (experimental)
 
 `object.rs` grows a material over a whole mesh and bakes lighting-like terms into its UV
