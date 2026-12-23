@@ -7,11 +7,13 @@
 //! height. A material is a seed plus a few dozen numbers instead of megabytes of images, and it
 //! bakes at any resolution. `ab` judges each one against a reference scan, PMS-style.
 pub mod bark;
+pub mod bas;
 pub mod bvh;
 pub mod earth;
 pub mod events;
 pub mod field;
 pub mod ground;
+pub mod lost;
 pub mod marks;
 pub mod masonry;
 pub mod horizon;
@@ -28,6 +30,7 @@ pub mod rng;
 pub mod relief_proof;
 pub mod rock;
 pub mod solid;
+pub mod tomb;
 pub mod stack;
 pub mod ab;
 pub mod calib;
@@ -46,6 +49,7 @@ pub mod preset;
 pub mod presets;
 pub mod scenes;
 pub mod script;
+pub mod signs;
 pub mod sketch;
 
 /// A material Matsynth can grow, and the scan it is judged against.
