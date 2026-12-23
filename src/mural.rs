@@ -40,6 +40,9 @@ pub enum Style {
     Gilded,
     /// Night: gold dust lying along the still lines of a sounding plate, a star in every field.
     Night,
+    /// Not painted but cut: the same vines standing out of plain stone by up to 5 cm. Only the
+    /// relief of the page means anything; [`crate::carve`] sets it into walls.
+    Carved,
 }
 
 impl Style {
@@ -51,7 +54,12 @@ impl Style {
             Self::Vine => "vine",
             Self::Gilded => "gilded",
             Self::Night => "night",
+            Self::Carved => "carved",
         }
+    }
+    /// Width of the border.
+    fn border(self) -> f32 {
+        if self == Self::Carved { 0.02 } else { 0.27 }
     }
 }
 
@@ -148,7 +156,7 @@ fn way(a: f32) -> P {
 
 impl Web {
     /// Distance to the outline (positive inside), and how far round it the nearest point lies.
-    fn inside(&self, p: P) -> (f32, f32) {
+    pub fn inside(&self, p: P) -> (f32, f32) {
         let (mut best, mut at, mut run, mut odd) = (f32::MAX, 0.0, 0.0, false);
         for (k, &a) in self.edge.iter().enumerate() {
             let b = self.edge[(k + 1) % self.edge.len()];
@@ -202,9 +210,6 @@ impl Room {
     }
 }
 
-/// Width of the painted border.
-const BORDER: f32 = 0.27;
-
 struct Scroll {
     c: P,
     r: f32,
@@ -243,14 +248,17 @@ impl Mural {
     }
 
     fn put(&mut self, pts: Vec<P>, brush: Brush, ink: [V; 3], gold: bool, line: f32) {
+        // stone wants stouter stems than a brush does
+        let brush = match brush {
+            Brush::Stem(a, b) if self.style == Style::Carved && a > b => Brush::Stem(1.55 * a, 1.9 * b),
+            b => b,
+        };
         let wide = match brush {
             Brush::Stem(a, b) => a.max(b),
             Brush::Leaf(w, _) | Brush::Drop(w) => w * 1.3,
             Brush::Star(r, ..) => r,
         } + 0.03;
-        let (lo, hi) = pts.iter().fold(([f32::MAX; 2], [f32::MIN; 2]), |(l, h), p| {
-            ([l[0].min(p[0] - wide), l[1].min(p[1] - wide)], [h[0].max(p[0] + wide), h[1].max(p[1] + wide)])
-        });
+        let (lo, hi) = pts.iter().fold(([f32::MAX; 2], [f32::MIN; 2]), |(l, h), p| ([l[0].min(p[0] - wide), l[1].min(p[1] - wide)], [h[0].max(p[0] + wide), h[1].max(p[1] + wide)]));
         let seed = self.marks.len() as u32;
         let long = pts.windows(2).map(|s| len(sub(s[1], s[0]))).sum();
         self.marks.push(Mark { pts, brush, ink, gold, line, long, seed, lo, hi });
@@ -258,8 +266,8 @@ impl Mural {
 
     /// Scrolls packed into the panel, each touching the one it grew from.
     fn scrolls(&self, room: &Room, dice: &mut Dice) -> Vec<Scroll> {
-        let free = |c: P, r: f32| room.at(c) - BORDER - 0.03 >= r;
-        let (most, least) = (0.50f32, 0.085f32);
+        let free = |c: P, r: f32| room.at(c) - self.style.border() - 0.03 >= r;
+        let (most, least) = (0.50f32, if self.style == Style::Carved { 0.055 } else { 0.085f32 });
         // the first sits as low as it fits
         let (lo, hi) = self.web.bounds();
         let mut first = None;
@@ -322,7 +330,7 @@ impl Mural {
             let mut l = 0.03;
             while l < most {
                 let q = on(p, d, l);
-                if room.at(q) < BORDER + 0.02 || all.iter().enumerate().any(|(j, o)| j != own && len(sub(o.c, q)) < o.r + 0.02) {
+                if room.at(q) < self.style.border() + 0.02 || all.iter().enumerate().any(|(j, o)| j != own && len(sub(o.c, q)) < o.r + 0.02) {
                     break;
                 }
                 l += 0.015;
@@ -362,7 +370,7 @@ impl Mural {
                         q = on(q, way(a), far / 10.0);
                         pts.push(q);
                     }
-                    if pts.iter().all(|q| room.at(*q) > BORDER + 0.02 + 0.05 * far && (side < 0.0 || all.iter().enumerate().all(|(j, o)| j == k || len(sub(o.c, *q)) > o.r + 0.01))) {
+                    if pts.iter().all(|q| room.at(*q) > self.style.border() + 0.02 + 0.05 * far && (side < 0.0 || all.iter().enumerate().all(|(j, o)| j == k || len(sub(o.c, *q)) > o.r + 0.01))) {
                         break;
                     }
                     far *= 0.72;
@@ -393,7 +401,7 @@ impl Mural {
             'up: for j in 0..200 {
                 for i in 0..80 {
                     let p = [lo[0] + (hi[0] - lo[0]) * i as f32 / 80.0, lo[1] + (s.c[1] - lo[1]) * j as f32 / 200.0];
-                    if room.at(p) > BORDER + 0.035 {
+                    if room.at(p) > self.style.border() + 0.035 {
                         a = p;
                         break 'up;
                     }
@@ -518,7 +526,8 @@ impl Mural {
             let e = 0.004;
             [(f([p[0] + e, p[1]]) - f([p[0] - e, p[1]])) / (2.0 * e), (f([p[0], p[1] + e]) - f([p[0], p[1] - e])) / (2.0 * e)]
         };
-        let inside = |p: P| room.at(p) - BORDER;
+        let border = self.style.border();
+        let inside = |p: P| room.at(p) - border;
         // a star in the middle of every field that shakes
         let mut stars: Vec<(P, f32)> = Vec::new();
         let around: [P; 12] = std::array::from_fn(|a| way(a as f32 * std::f32::consts::FRAC_PI_6));
@@ -578,11 +587,14 @@ impl Mural {
         let hand = 0.0022 * noise(mul(q, 9.0)) + 0.0008 * noise(mul(q, 40.0));
         let e = e + hand;
         let band = |a: f32, b: f32| ss(a - px, a + px, e) * (1.0 - ss(b - px, b + px, e));
+        if self.style == Style::Carved {
+            return (LIME, 0.0, within);
+        }
         let night = self.style == Style::Night;
         let (deep, gem) = match self.style {
             Style::Vine => (RED[1], GREEN[1]),
             Style::Gilded => (RED[1], SEA[1]),
-            Style::Night => (RED[0], SKY[2]),
+            Style::Night | Style::Carved => (RED[0], SKY[2]),
         };
         let mut c = field;
         let mut gold = 0.0;
@@ -648,7 +660,7 @@ impl Mural {
                 let a = ((m.lo[0] - lo[0]) / step).max(0.0) as usize;
                 let b = (((m.hi[0] - lo[0]) / step).max(0.0) as usize).min(size[0]);
                 for (i, w) in wet.iter_mut().enumerate().take(b).skip(a) {
-                    m.stroke([lo[0] + (i as f32 + 0.5) * step, y], 0.5 * step, w);
+                    m.stroke([lo[0] + (i as f32 + 0.5) * step, y], 0.5 * step, self.style == Style::Carved, w);
                 }
             }
             for (i, (o, w)) in row.iter_mut().zip(&wet).enumerate() {
@@ -662,6 +674,9 @@ impl Mural {
 
     /// Six hundred years of candles, damp and settling walls.
     fn age(&self, p: P, px: f32, w: &Wet) -> Dot {
+        if self.style == Style::Carved {
+            return Dot { albedo: LIME, rough: 0.9, metal: 0.0, height: w.h, cover: 1.0 };
+        }
         let q = [p[0], p[1], 7.7 + self.web.seed as f32 * 1.9];
         let grit = noise(mul(q, 260.0)) * ss(0.012, 0.004, px);
         // leaf is laid in small squares over red clay, and rubs through to it
@@ -685,13 +700,7 @@ impl Mural {
         let c = mul(mix(paint, plaster, bare), soot * (1.0 - 0.55 * crack));
         let gold = gold * (1.0 - bare) * (1.0 - crack);
         let rough = lerp(0.86, 0.30 + 0.12 * thin.clamp(0.0, 1.0), gold);
-        Dot {
-            albedo: mix(c, mul(GOLD, 0.92 + 0.10 * grit), gold),
-            rough,
-            metal: gold,
-            cover: 1.0,
-            height: w.h * (1.0 - bare) - 0.0005 * bare - 0.0012 * crack + 0.000_10 * grit + 0.000_5 * noise(mul(q, 11.0)),
-        }
+        Dot { albedo: mix(c, mul(GOLD, 0.92 + 0.10 * grit), gold), rough, metal: gold, cover: 1.0, height: w.h * (1.0 - bare) - 0.0005 * bare - 0.0012 * crack + 0.000_10 * grit + 0.000_5 * noise(mul(q, 11.0)) }
     }
 }
 
@@ -710,7 +719,7 @@ struct Wet {
 
 impl Mark {
     /// One pixel of one stroke.
-    fn stroke(&self, p: P, px: f32, w: &mut Wet) {
+    fn stroke(&self, p: P, px: f32, cut: bool, w: &mut Wet) {
         if let Brush::Star(r, n, a0) = self.brush {
             return self.star(p, px, w, r, n, a0);
         }
@@ -777,6 +786,13 @@ impl Mark {
             tone += 0.55 * (t - 0.55);
         }
         let ink = if tone < 0.5 { mix(self.ink[0], self.ink[1], ss(0.10, 0.50, tone)) } else { mix(self.ink[1], self.ink[2], ss(0.55, 1.05, tone)) };
+        if cut {
+            // undercut a little, round on top, veins and barbs following the shading
+            let body = 0.95 * half.min(0.045) * (1.0 - u.powi(4)).max(0.0).sqrt();
+            let vein = if leaf > 0.0 { 0.007 * (ss(0.010, 0.0, dist) - 0.8 * u * (t * 34.0).sin().abs()) - 0.012 * ss(0.6, 1.0, t) } else { 0.0 };
+            w.h = lerp(w.h, (0.45 * w.h).min(0.022) + 0.014 + body + vein, cover);
+            return;
+        }
         // the line swells on the shaded side
         let lw = self.line * (0.75 + 0.55 * ss(0.3, -0.8, facing) + 0.25 * noise(mul(q, 26.0)));
         let rim = if self.line > 0.0 { ss(-lw - px, -lw + px, d) } else { 0.0 };
@@ -832,10 +848,11 @@ mod tests {
             let web = panel(seed);
             let m = Mural { web: web.clone(), style: Style::Vine, marks: Vec::new() };
             let room = Room::new(&web);
+            let web_border = m.style.border();
             let all = m.scrolls(&room, &mut Dice(seed, 0));
             assert!(all.len() >= 8, "{} scrolls", all.len());
             for (k, s) in all.iter().enumerate() {
-                assert!(room.at(s.c) >= BORDER + s.r, "seed {seed}: scroll {k} runs into the border");
+                assert!(room.at(s.c) >= web_border + s.r, "seed {seed}: scroll {k} runs into the border");
                 for (j, o) in all.iter().enumerate().take(k) {
                     let gap = len(sub(s.c, o.c)) - s.r - o.r;
                     if s.from == j {
@@ -854,7 +871,7 @@ mod tests {
             for style in Style::ALL {
                 let m = grow(&panel(seed), style);
                 let room = Room::new(&m.web);
-                let out = m.marks.iter().filter(|m| m.pts.iter().any(|p| room.at(*p) < BORDER - 0.01)).count();
+                let out = m.marks.iter().filter(|m| m.pts.iter().any(|p| room.at(*p) < style.border() - 0.01)).count();
                 assert_eq!(out, 0, "{} {seed}: {out} of {} strokes", style.name(), m.marks.len());
             }
         }
