@@ -232,8 +232,24 @@ fn cloth_felted(c: Cloth, a: ClothSpot) -> ClothRaw {
     let cloud = solid_ss(-0.55, 0.65, solid_fbm(q));
     let lump = solid_noise(vec3f(u * 260.0, v * 260.0, s + 4.0)) * solid_keep(0.004, a.px);
     let lay = 0.00040 * solid_noise(vec3f(u * 90.0, v * 90.0, s + 6.0)) + 0.00026 * lump;
-    let base = mix(c.weft, c.warp, cloud);
+    var base = mix(c.weft, c.warp, cloud);
     var out = ClothRaw(mix(base, c.fleck, c.odd * 0.6), lay, 0.88, 1.0, vec2f(0.7071, 0.7071), 0);
+    for (var l = 0; l < 2; l++) {
+        let cell = array<f32, 2>(0.015, 0.0065)[l];
+        let r = array<f32, 2>(0.00065, 0.00024)[l];
+        let kl = solid_keep(r * 3.0, a.px);
+        if (kl > 0.0) {
+            let p = vec2f((u + 0.0016 * solid_noise(vec3f(u * 210.0, v * 210.0, s + 12.0))) / cell + s, (v + 0.0016 * solid_noise(vec3f(u * 210.0, v * 210.0, s + 17.0))) / cell - s);
+            let f = cloth_strewn(p, 8 + l, r / cell, 400 + 50 * l);
+            let up = select(0.0, min(f.z, 1.0), f.z >= 0.0);
+            let tone = select(0.82, 0.86 + 0.24 * f.t, f.z >= 0.0);
+            base *= 1.0 + kl * (tone - 0.96);
+            out.c *= 1.0 + kl * (tone - 0.96);
+            out.h += kl * r * array<f32, 2>(0.16, 0.34)[l] * (up - 0.5);
+            out.open += kl * (0.10 * up - 0.07);
+        }
+    }
+    let pit = out.open;
     let k = solid_keep(c.fibre * 5.0, a.px);
     let kb = solid_keep(c.fibre * 22.0, a.px);
     if (kb > 0.0) {
@@ -262,7 +278,7 @@ fn cloth_felted(c: Cloth, a: ClothSpot) -> ClothRaw {
         }
         out.c = mix(out.c, deep, k);
         out.h += k * h;
-        out.open = mix(out.open, open_, k);
+        out.open = mix(pit, open_ * pit / 0.88, k);
         out.along = dir;
     }
     return out;
