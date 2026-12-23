@@ -131,7 +131,8 @@ fn turned(d: &str, at: P, u: P, side: f32) -> Vec<P> {
     path(d).into_iter().map(|p| [at[0] + u[0] * p[0] - u[1] * p[1] * side, at[1] + u[1] * p[0] + u[0] * p[1] * side]).collect()
 }
 fn swell(b: &mut Bas, high: f32, round: f32) {
-    b.rise = high * 0.001;
+    // small people are cut lower
+    b.rise = high * 0.001 * (b.place().scale / 0.005).min(1.0);
     b.round = round * b.place().scale;
 }
 /// An outline round a line of points, each with its own half width.
@@ -151,22 +152,10 @@ fn limb(pts: &[(P, f32)]) -> Vec<P> {
 }
 
 impl Arm {
-    fn draw(&self, b: &mut Bas, from: P, skin: V, sleeve: Option<V>) {
-        let (e, w) = (self.elbow, self.wrist);
-        let u = toward(from, e);
-        // round the elbow in a short bend
-        let mut pts: Vec<(P, f32)> = vec![([from[0] - u[0] * 4.0, from[1] - u[1] * 4.0], 4.4), (from, 6.2)];
-        for (t, r) in [(0.18, 6.1), (0.36, 5.7), (0.55, 5.2), (0.75, 4.6), (0.90, 4.4)] {
-            pts.push((mix(from, e, t), r));
-        }
-        let (a, c) = (mix(from, e, 0.93), mix(e, w, 0.07));
-        pts.push(([(a[0] + c[0] + e[0]) / 3.0, (a[1] + c[1] + e[1]) / 3.0], 4.5));
-        for (t, r) in [(0.10, 4.6), (0.25, 4.9), (0.45, 4.5), (0.65, 3.8), (0.85, 3.1), (1.0, 2.9)] {
-            pts.push((mix(e, w, t), r));
-        }
-        let v = toward(e, w);
+    /// The hand alone, to lay it over what it holds.
+    pub(crate) fn draw_hand(&self, b: &mut Bas, skin: V) {
+        let (w, v) = (self.wrist, toward(self.elbow, self.wrist));
         swell(b, 3.8, 6.0);
-        b.shape(&limb(&pts), sleeve.unwrap_or(skin));
         // the hand
         let side = if v[0] < 0.0 { 1.0 } else { -1.0 };
         let part = |b: &mut Bas, d: &str| b.shape(&turned(d, w, v, side), skin);
@@ -187,6 +176,25 @@ impl Arm {
                 part(b, "M1 2.2 C3.4 4.6 7 5.6 9.6 4.8 C10.8 4.2 10.4 2.8 9 2.8 C6.4 2.8 4 1.8 2.6 0.4 Z");
             }
         }
+    }
+
+    fn draw(&self, b: &mut Bas, from: P, skin: V, sleeve: Option<V>) {
+        let (e, w) = (self.elbow, self.wrist);
+        let u = toward(from, e);
+        // round the elbow in a short bend
+        let mut pts: Vec<(P, f32)> = vec![([from[0] - u[0] * 4.0, from[1] - u[1] * 4.0], 4.4), (from, 6.2)];
+        for (t, r) in [(0.18, 6.1), (0.36, 5.7), (0.55, 5.2), (0.75, 4.6), (0.90, 4.4)] {
+            pts.push((mix(from, e, t), r));
+        }
+        let (a, c) = (mix(from, e, 0.93), mix(e, w, 0.07));
+        pts.push(([(a[0] + c[0] + e[0]) / 3.0, (a[1] + c[1] + e[1]) / 3.0], 4.5));
+        for (t, r) in [(0.10, 4.6), (0.25, 4.9), (0.45, 4.5), (0.65, 3.8), (0.85, 3.1), (1.0, 2.9)] {
+            pts.push((mix(e, w, t), r));
+        }
+        let v = toward(e, w);
+        swell(b, 3.8, 6.0);
+        b.shape(&limb(&pts), sleeve.unwrap_or(skin));
+        self.draw_hand(b, skin);
         if sleeve.is_some() {
             return;
         }
