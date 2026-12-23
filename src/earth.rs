@@ -140,7 +140,7 @@ fn pebble(p: V, f: f32, share: f32) -> V {
             continue;
         }
         let (r, t) = (three(id.wrapping_mul(0x9e37_79b1) ^ (id >> 13)), three(id.wrapping_mul(0x85eb_ca6b) ^ (id >> 11)));
-        let c: V = std::array::from_fn(|j| q[j] - i[j] - o[j] as f32 - 0.25 - 0.5 * r[j]);
+        let c: V = std::array::from_fn(|j| q[j] - i[j] - o[j] as f32 - r[j]);
         // an egg lying any way round, wider than high
         let turn = t[0] * std::f32::consts::TAU;
         let (u, v) = (c[0] * turn.cos() + c[2] * turn.sin(), c[2] * turn.cos() - c[0] * turn.sin());
@@ -181,6 +181,34 @@ fn plates(x: f32, y: f32) -> f32 {
     edge
 }
 
+/// Soil thrown on a heap: lumps lying on smaller lumps lying on crumbs, none of them joined.
+/// Tone (1 on average) and height.
+fn lumps(p: V, size: f32, px: f32) -> (f32, f32) {
+    // grit
+    let grit = noise(mul(p, 2.6 / size)) * keep(0.4 * size, px);
+    let (mut tone, mut h) = (1.0 + 0.30 * grit, 0.10 * size * grit);
+    // from the crumbs up: cells to the metre, share of cells filled, what it does to the tone on
+    // average (measured)
+    for (n, f, share, mean) in [(0.0, 1.10 / size, 1.0, 0.8529), (1.0, 0.42 / size, 0.85, 0.8674), (2.0, 0.20 / size, 0.45, 0.9204)] {
+        let k = keep(0.8 / f, px);
+        if k <= 0.0 {
+            continue;
+        }
+        let q = pebble(add(p, [n * 5.3, n * 2.9, n * 7.1]), f, share);
+        // they swell until they touch
+        let g = q[0] / 1.6;
+        let on = ss(1.0, 0.92, g);
+        // dark where it touches what it lies on; some lumps are paler
+        let under = 1.0 - 0.45 * ss(1.25, 1.0, g);
+        let own = (0.78 + 0.44 * q[1]) * (1.0 - 0.45 * ss(0.50, 1.0, g));
+        let t = lerp(tone * under, own * lerp(1.0, tone, 0.55), on);
+        let l = lerp(h, (0.50 * (1.0 - g * g).max(0.0).sqrt() + 0.05) / f + 0.45 * h, on);
+        tone = lerp(tone, t / mean, k);
+        h = lerp(h, l, k);
+    }
+    (tone, h - 0.6 * size)
+}
+
 fn raw(e: Earth, a: &Here, p: V) -> Raw {
     let s = profile(e);
     let up = ss(0.35, 0.75, a.n[1]);
@@ -200,10 +228,12 @@ fn raw(e: Earth, a: &Here, p: V) -> Raw {
     // Crumbs of three sizes, pressed flat where feet went.
     let bend = mul([noise(mul(p, 60.0)), noise(add(mul(p, 60.0), [31.0, 0.0, 0.0])), noise(add(mul(p, 60.0), [0.0, 57.0, 0.0]))], 0.35);
     let size = s.crumb;
-    let big = grains(add(mul(p, 0.30 / size), bend));
-    let mid = grains(add(mul(p, 0.85 / size), bend));
-    let small = grains(mul(p, 2.7 / size));
     let (kb, km, ks) = (keep(3.0 * size, a.px), keep(1.1 * size, a.px), keep(0.36 * size, a.px));
+    // what is too fine for the pixel, or buried in a heap, is not worked out at all
+    let seen = |k: f32, q: V| if k > 0.0 && heap < 1.0 { grains(q) } else { [0.0; 4] };
+    let big = seen(kb, add(mul(p, 0.30 / size), bend));
+    let mid = seen(km, add(mul(p, 0.85 / size), bend));
+    let small = seen(ks, mul(p, 2.7 / size));
     // clay that has dried out in plates is smooth between its cracks
     let open = (1.0 - 0.85 * hard) * (1.0 - 0.65 * s.crack * up * (1.0 - heap) * ss(0.6, 0.2, a.sat));
     let dome = |g: [f32; 4]| ss(0.0, 0.5, g[0]);
@@ -213,7 +243,13 @@ fn raw(e: Earth, a: &Here, p: V) -> Raw {
     // light does not reach between them
     let pit = |g: [f32; 4], least: f32, mean: f32, k: f32| lerp(mean, lerp(least, 1.0, ss(0.0, 0.32, g[0])), k);
     let shade = pit(big, 0.62, 0.816, kb) * pit(mid, 0.58, 0.797, km) * pit(small, 0.72, 0.865, ks) / 0.729;
-    c = mul(c, lerp(1.0, shade * (1.0 + 0.24 * (big[2] - 0.5) * kb + 0.30 * (mid[2] - 0.5) * km), 0.30 + 0.70 * rough));
+    let mut tone = lerp(1.0, shade * (1.0 + 0.24 * (big[2] - 0.5) * kb + 0.30 * (mid[2] - 0.5) * km), 0.30 + 0.70 * rough);
+    if heap > 0.0 {
+        let (t, l) = lumps(p, size, a.px);
+        tone = lerp(tone, t, heap);
+        h = lerp(h, l, heap);
+    }
+    c = mul(c, tone);
     c = mul(c, 1.0 + 0.09 * hard);
     let mut r = lerp(0.96, 0.80, hard);
 
@@ -228,7 +264,8 @@ fn raw(e: Earth, a: &Here, p: V) -> Raw {
 
     // Stones, more of them further down.
     let share = s.stones * (0.5 + 2.2 * ss(0.05, s.ends[2], d));
-    let (g1, g2) = (pebble(p, 21.0, share), pebble(add(p, [3.7, 1.9, 8.3]), 52.0, 1.4 * share));
+    let egg = |q: V, f: f32, share: f32| if keep(0.5 / f, a.px) > 0.0 { pebble(q, f, share) } else { [9.0, 0.5, 0.5] };
+    let (g1, g2) = (egg(p, 21.0, share), egg(add(p, [3.7, 1.9, 8.3]), 52.0, 1.4 * share));
     let g = if g1[0] < g2[0] { g1 } else { g2 };
     let wide = if g1[0] < g2[0] { 1.0 / 21.0 } else { 1.0 / 52.0 };
     let stone = ss(1.0, 0.94, g[0]) * keep(0.5 * wide, a.px);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Ground that is ground all the way down: earth_look(EarthAt) -> EarthLook. No bindings.
 // Needs tools.wgsl (or all of SOLID_WGSL) before it. The twin of src/earth.rs, which explains
-// each step; tests/earth_gpu.rs holds the two together.
+// each step; tests/solid_gpu.rs holds the two together.
 
 const EARTH_FOREST = 0u;
 const EARTH_LOAM = 1u;
@@ -68,7 +68,7 @@ fn earth_pebble(p: vec3f, f: f32, share: f32) -> vec3f {
         if (solid_unit(id) > share) { continue; }
         let r = solid_three((id * 0x9e3779b1u) ^ (id >> 13u));
         let t = solid_three((id * 0x85ebca6bu) ^ (id >> 11u));
-        let d = q - i - vec3f(o) - 0.25 - 0.5 * r;
+        let d = q - i - vec3f(o) - r;
         let sn = sin(t.x * 6.2831853); let cs = cos(t.x * 6.2831853);
         let e = vec3f(d.x * cs + d.z * sn, (d.z * cs - d.x * sn) / mix(0.58, 0.95, t.z), d.y / 0.62);
         let l = length(e) / mix(0.20, 0.52, t.y) * bump;
@@ -100,6 +100,28 @@ fn earth_dome(g: vec4f) -> f32 { return solid_ss(0.0, 0.5, g.x); }
 fn earth_pit(g: vec4f, least: f32, mean: f32, k: f32) -> f32 { return mix(mean, mix(least, 1.0, solid_ss(0.0, 0.32, g.x)), k); }
 fn earth_stick(u: f32, v: f32, z: f32) -> f32 { return solid_ss(0.42, 0.56, solid_noise(vec3f(u * 46.0, z, v * 460.0))); }
 
+// One layer of lumps on what lies below it (tone, height). See src/earth.rs `lumps`.
+fn earth_layer(below: vec2f, p: vec3f, n: f32, f: f32, share: f32, mean: f32, px: f32) -> vec2f {
+    let k = solid_keep(0.8 / f, px);
+    if (k <= 0.0) { return below; }
+    let q = earth_pebble(p + n * vec3f(5.3, 2.9, 7.1), f, share);
+    let g = q.x / 1.6;
+    let on = solid_ss(1.0, 0.92, g);
+    let under = 1.0 - 0.45 * solid_ss(1.25, 1.0, g);
+    let own = (0.78 + 0.44 * q.y) * (1.0 - 0.45 * solid_ss(0.50, 1.0, g));
+    let t = mix(below.x * under, own * mix(1.0, below.x, 0.55), on);
+    let l = mix(below.y, (0.50 * sqrt(max(1.0 - g * g, 0.0)) + 0.05) / f + 0.45 * below.y, on);
+    return mix(below, vec2f(t / mean, l), k);
+}
+fn earth_lumps(p: vec3f, size: f32, px: f32) -> vec2f {
+    let grit = solid_noise(p * (2.6 / size)) * solid_keep(0.4 * size, px);
+    var w = vec2f(1.0 + 0.30 * grit, 0.10 * size * grit);
+    w = earth_layer(w, p, 0.0, 1.10 / size, 1.0, 0.8529, px);
+    w = earth_layer(w, p, 1.0, 0.42 / size, 0.85, 0.8674, px);
+    w = earth_layer(w, p, 2.0, 0.20 / size, 0.45, 0.9204, px);
+    return vec2f(w.x, w.y - 0.6 * size);
+}
+
 fn earth_raw(a: EarthAt, p: vec3f) -> SolidRaw {
     let s = earth_profile(a.earth);
     let up = solid_ss(0.35, 0.75, a.n.y);
@@ -116,15 +138,24 @@ fn earth_raw(a: EarthAt, p: vec3f) -> SolidRaw {
 
     let bend = vec3f(solid_noise(p * 60.0), solid_noise(p * 60.0 + vec3f(31.0, 0.0, 0.0)), solid_noise(p * 60.0 + vec3f(0.0, 57.0, 0.0))) * 0.35;
     let size = s.crumb;
-    let big = solid_grains(p * (0.30 / size) + bend);
-    let mid = solid_grains(p * (0.85 / size) + bend);
-    let small = solid_grains(p * (2.7 / size));
     let kb = solid_keep(3.0 * size, a.px); let km = solid_keep(1.1 * size, a.px); let ks = solid_keep(0.36 * size, a.px);
+    var big = vec4f(0.0); var mid = vec4f(0.0); var small = vec4f(0.0);
+    if (heap < 1.0) {
+        if (kb > 0.0) { big = solid_grains(p * (0.30 / size) + bend); }
+        if (km > 0.0) { mid = solid_grains(p * (0.85 / size) + bend); }
+        if (ks > 0.0) { small = solid_grains(p * (2.7 / size)); }
+    }
     let open = (1.0 - 0.85 * hard) * (1.0 - 0.65 * s.crack * up * (1.0 - heap) * solid_ss(0.6, 0.2, a.sat));
     let rough = open * max(mix(0.55, 1.0, solid_ss(-0.4, 0.4, solid_noise(p * 13.0))), heap);
     var h = rough * size * (0.85 * (earth_dome(big) * (0.5 + big.y) - 0.35) * kb + 0.42 * (earth_dome(mid) * (0.4 + mid.y) - 0.3) * km + 0.13 * (earth_dome(small) - 0.4) * ks);
     let shade = earth_pit(big, 0.62, 0.816, kb) * earth_pit(mid, 0.58, 0.797, km) * earth_pit(small, 0.72, 0.865, ks) / 0.729;
-    c *= mix(1.0, shade * (1.0 + 0.24 * (big.z - 0.5) * kb + 0.30 * (mid.z - 0.5) * km), 0.30 + 0.70 * rough);
+    var tone = mix(1.0, shade * (1.0 + 0.24 * (big.z - 0.5) * kb + 0.30 * (mid.z - 0.5) * km), 0.30 + 0.70 * rough);
+    if (heap > 0.0) {
+        let l = earth_lumps(p, size, a.px);
+        tone = mix(tone, l.x, heap);
+        h = mix(h, l.y, heap);
+    }
+    c *= tone;
     c *= 1.0 + 0.09 * hard;
     var r = mix(0.96, 0.80, hard);
 
@@ -137,8 +168,9 @@ fn earth_raw(a: EarthAt, p: vec3f) -> SolidRaw {
     }
 
     let share = s.stones * (0.5 + 2.2 * solid_ss(0.05, s.ends.z, d));
-    let g1 = earth_pebble(p, 21.0, share);
-    let g2 = earth_pebble(p + vec3f(3.7, 1.9, 8.3), 52.0, 1.4 * share);
+    var g1 = vec3f(9.0, 0.5, 0.5); var g2 = g1;
+    if (solid_keep(0.5 / 21.0, a.px) > 0.0) { g1 = earth_pebble(p, 21.0, share); }
+    if (solid_keep(0.5 / 52.0, a.px) > 0.0) { g2 = earth_pebble(p + vec3f(3.7, 1.9, 8.3), 52.0, 1.4 * share); }
     let first = g1.x < g2.x;
     let g = select(g2, g1, first);
     let wide = select(1.0 / 52.0, 1.0 / 21.0, first);
