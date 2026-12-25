@@ -32,3 +32,18 @@ fn pack(c: vec3f, edge: f32, slope: vec2f, rough: f32, open: f32, height: f32) -
     al -= dot(slope, slope);
     return pack(c, edge, slope, sqrt(sqrt(clamp(al, 0.0001, 1.0))), open, h);
 }
+
+// The grain a texture of the whole has no room for, as three small ones that repeat every TRACE_GRAIN
+// metres (bound as the size): 0 the stones' colour, halved, and in alpha the bed's; 1 the stones'
+// normal; 2 slope lost in the smaller levels, slope of the bed.
+@fragment fn grain(v: Corner) -> Maps {
+    let px = length(dpdx(v.uv)) * trace_info.size;
+    let p = v.uv * trace_info.size;
+    let s = trace_stone_grain(p, trace_info.spare.x, px);
+    let b = trace_bed_grain(p, trace_info.spare.x, px);
+    let n = normalize(vec3f(-s.slope, 1.0));
+    // these crystals don't sit on those of the large texture, so they need more strength to be seen
+    let stone = 0.5 + 0.65 * (s.color - 1.0);
+    let bed = 0.5 + 0.60 * (dot(b.color, vec3f(0.2, 0.7, 0.1)) - 1.0);
+    return Maps(vec4f(stone, bed), n.xy * 0.5 + 0.5, vec4f(0.0, b.slope * 0.5 + 0.5, 1.0));
+}

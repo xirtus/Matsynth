@@ -67,6 +67,39 @@ fn bakes_the_stones_where_they_lie_and_meets_itself() {
     assert!(step(n - 1) < usual * 1.3, "{} at the seam, {usual} beside it", step(n - 1));
 }
 
+#[test]
+fn the_grain_is_even_and_meets_itself() {
+    let (device, queue) = card();
+    let press = Press::new(&device);
+    let recipe = press.load(&device, &queue, &drawing());
+    let maps = press.grain(&device, &queue, &recipe, 0.001, N);
+    let [color, normal] = [0, 1].map(|i| read(&device, &queue, &maps.textures[i]));
+    let bc = maps.textures[0].format().is_compressed();
+    if !bc {
+        return;
+    }
+    let side = (N / 4) as usize;
+    let mut sum = [0.0f32; 4];
+    let mut pic = vec![0.0f32; (N * N) as usize];
+    for b in 0..side * side {
+        let block = &color[b * 16..][..16];
+        let (bed, stone) = (single(&block[..8]), colors(&block[8..]));
+        for i in 0..16 {
+            sum[3] += bed[i] / 255.0;
+            (0..3).for_each(|k| sum[k] += (stone[i][k] / 255.0).powf(2.2));
+            pic[(b / side * 4 + i / 4) * N as usize + b % side * 4 + i % 4] = stone[i][1];
+        }
+    }
+    // a factor of 1 is stored as a half: the grain neither lightens nor darkens what it lies on
+    assert!(sum.iter().all(|s| (s / (N * N) as f32 - 0.5).abs() < 0.05), "{:?}", sum.map(|s| s / (N * N) as f32));
+    let n = N as usize;
+    let step = |x: usize| (0..n).map(|y| (pic[y * n + x % n] - pic[y * n + (x + 1) % n]).abs()).sum::<f32>();
+    let usual = (0..24).map(|i| step(n + i * 4 + 3)).sum::<f32>() / 24.0;
+    assert!(step(n - 1) < usual * 1.4 && usual > n as f32, "{} at the seam, {usual} elsewhere", step(n - 1));
+    let lean = |k: usize| (0..side * side).map(|b| single(&normal[b * 16 + k * 8..][..8]).iter().sum::<f32>() / 16.0).sum::<f32>() / (side * side) as f32;
+    assert!((lean(0) - 127.5).abs() < 2.0 && (lean(1) - 127.5).abs() < 2.0, "{} {}", lean(0), lean(1));
+}
+
 /// A BC1 colour block, or the colour half of a BC3 one.
 fn colors(b: &[u8]) -> [[f32; 3]; 16] {
     let ends = [0, 2].map(|i| u16::from_le_bytes([b[i], b[i + 1]]));

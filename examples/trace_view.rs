@@ -64,6 +64,9 @@ impl Card {
                 image(2),
                 image(3),
                 wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+                image(5),
+                image(6),
+                image(7),
             ],
         });
         let pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -90,10 +93,10 @@ impl Card {
     }
 
     /// Draws `times` pictures; gives back the last one and the middle time of one, milliseconds.
-    fn draw(&self, v: &View, maps: &Maps, recipe: &matsynth::trace_gpu::Recipe, eye: &[f32; 20], size: [u32; 2], times: usize) -> (image::RgbaImage, f64) {
+    fn draw(&self, v: &View, maps: &Maps, grain: &Maps, recipe: &matsynth::trace_gpu::Recipe, eye: &[f32; 20], size: [u32; 2], times: usize) -> (image::RgbaImage, f64) {
         let d = &self.device;
         let info = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(eye), usage: wgpu::BufferUsages::UNIFORM });
-        let views = maps.views();
+        let (views, fine) = (maps.views(), grain.views());
         let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &v.pipe.get_bind_group_layout(0),
@@ -103,6 +106,9 @@ impl Card {
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&views[1]) },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&views[2]) },
                 wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&v.smooth) },
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&fine[0]) },
+                wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::TextureView(&fine[1]) },
+                wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(&fine[2]) },
             ],
         });
         let target = d.create_texture(&wgpu::TextureDescriptor {
@@ -214,6 +220,7 @@ fn main() {
     let (one, two, four) = (scan_maps(&card, &press, dir, stem, "1k"), scan_maps(&card, &press, dir, stem, "4k"), baked(1024));
     let big = baked(4096);
     let tiny = baked(256);
+    let grain = press.grain(&card.device, &card.queue, &recipe, drawing.size / 1024.0, 1024);
     println!("scan 1k {:.2} MB, 4k {:.2} MB, recipe live {:.2} MB", one.bytes as f64 / 1e6, two.bytes as f64 / 1e6, recipe.bytes as f64 / 1e6);
     if let Some(i) = a.iter().position(|x| x == "--maps") {
         let n: u32 = a[i + 1].parse().expect("texels");
@@ -234,17 +241,18 @@ fn main() {
     }
     let time = a.iter().any(|x| x == "--time");
     let size = if time { [1920, 1080] } else { [800, 500] };
-    let ways: [(&str, &Maps, u32, f32); 6] = [("scan-1k", &one, 0, 1024.0), ("scan-4k", &two, 0, 4096.0), ("baked-1k", &four, 0, 1024.0), ("baked-1k-extra", &four, 1, 1024.0), ("baked-4k", &big, 0, 4096.0), ("live", &tiny, 2, 256.0)];
+    let ways: [(&str, &Maps, u32, f32); 7] =
+        [("scan-1k", &one, 0, 1024.0), ("scan-4k", &two, 0, 4096.0), ("baked-1k", &four, 0, 1024.0), ("baked-1k-grain", &four, 1, 1024.0), ("baked-1k-extra", &four, 3, 1024.0), ("baked-4k", &big, 0, 4096.0), ("live", &tiny, 2, 256.0)];
     for relief in [true, false] {
         if !relief && !time {
             continue;
         }
-        let pipes: Vec<View> = (0..3).map(|k| card.view(&press, k, relief)).collect();
+        let pipes: Vec<View> = (0..4).map(|k| card.view(&press, k, relief)).collect();
         for (name, far, tilt) in [("street", 6.0, 0.30), ("standing", 1.6, 0.9), ("knee", 0.40, 0.75), ("hand", 0.09, 0.95), ("lens", 0.015, 1.1)] {
             let mut line = format!("{name:9} relief {relief:5}");
             for (way, maps, kind, n) in ways {
                 let e = eye([0.5365, 0.262], far, tilt, size, drawing.size, drawing.size / n);
-                let (img, ms) = card.draw(&pipes[kind as usize], maps, &recipe, &e, size, if time { 31 } else { 1 });
+                let (img, ms) = card.draw(&pipes[kind as usize], maps, &grain, &recipe, &e, size, if time { 31 } else { 1 });
                 line += &format!("  {way} {ms:.3}");
                 if relief {
                     img.save(out.join(format!("{name}-{way}.png"))).expect("saved");

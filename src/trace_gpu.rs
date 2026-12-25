@@ -31,6 +31,9 @@ const SQUEEZE: &str = include_str!("shaders/trace_squeeze.wgsl");
 const PLAIN: [F; 3] = [F::Rgba8UnormSrgb, F::Rg8Unorm, F::Rgba8Unorm];
 const PACKED: [F; 3] = [F::Bc3RgbaUnormSrgb, F::Bc5RgUnorm, F::Bc1RgbaUnorm];
 
+/// Metres after which the grain textures of [`Press::grain`] repeat, `TRACE_GRAIN` in the shader.
+pub const GRAIN: f32 = 0.1;
+
 /// Colour with the edge in alpha; normal; roughness, openness and height (in units of 2 cm).
 #[derive(Debug)]
 pub struct Maps {
@@ -54,6 +57,9 @@ pub struct Recipe {
     pub bind: wgpu::BindGroup,
     /// What it takes, bytes.
     pub bytes: u64,
+    // the same, with the grain textures' size in place of its own
+    grain: wgpu::BindGroup,
+    grain_info: wgpu::Buffer,
 }
 
 /// The pipelines that load and bake.
@@ -63,6 +69,7 @@ pub struct Press {
     pub layout: wgpu::BindGroupLayout,
     three: wgpu::BindGroupLayout,
     draw: wgpu::RenderPipeline,
+    grain: wgpu::RenderPipeline,
     halve: wgpu::RenderPipeline,
     squeeze: Option<wgpu::ComputePipeline>,
 }
@@ -137,13 +144,14 @@ impl Press {
             })
         };
         let draw = render(format!("{TRACE_BINDINGS_WGSL}{TRACE_WGSL}{BAKE}"), "draw", &[Some(&none), Some(&layout)]);
+        let grain = render(format!("{TRACE_BINDINGS_WGSL}{TRACE_WGSL}{BAKE}"), "grain", &[Some(&none), Some(&layout)]);
         // the vertex stage and the packing come with the bake shader; only its `draw` needs a recipe
         let halve = render(format!("{}{MIPS}", without_draw(BAKE)), "halve", &[Some(&three)]);
         let squeeze = device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC).then(|| {
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("squeeze"), source: wgpu::ShaderSource::Wgsl(SQUEEZE.into()) });
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("squeeze"), layout: None, module: &module, entry_point: Some("squeeze"), compilation_options: Default::default(), cache: None })
         });
-        Self { layout, three, draw, halve, squeeze }
+        Self { layout, three, draw, grain, halve, squeeze }
     }
 
     /// Puts a drawing on the card.
@@ -173,8 +181,11 @@ impl Press {
                 m = half(&m);
             }
         }
-        let info = [t.size, CELLS as f32, t.bed_high, t.bed_rough, t.bed_turn[0], t.bed_turn[1], t.bed_turn[2], t.rugged[0], t.rugged[1], t.mesh as f32, 0.0, 0.0];
-        let info = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("trace info"), contents: bytemuck::cast_slice(&info), usage: wgpu::BufferUsages::UNIFORM });
+        let mut info = [t.size, CELLS as f32, t.bed_high, t.bed_rough, t.bed_turn[0], t.bed_turn[1], t.bed_turn[2], t.rugged[0], t.rugged[1], t.mesh as f32, 0.0, 0.0];
+        let fixed = |info: &[f32; 12]| device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("trace info"), contents: bytemuck::cast_slice(info), usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST });
+        let whole = fixed(&info);
+        info[0] = GRAIN;
+        let grain_info = fixed(&info);
         let smooth = device.create_sampler(&wgpu::SamplerDescriptor {
             address_mode_u: wgpu::AddressMode::Repeat,
             address_mode_v: wgpu::AddressMode::Repeat,
@@ -184,24 +195,36 @@ impl Press {
             ..Default::default()
         });
         let view = |t: &wgpu::Texture| t.create_view(&Default::default());
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("trace recipe"),
-            layout: &self.layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: info.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view(&stones)) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&view(&cells)) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&view(&soft)) },
-                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&smooth) },
-            ],
-        });
-        Recipe { bind, bytes: bytes + 48 }
+        let bind = |info: &wgpu::Buffer| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("trace recipe"),
+                layout: &self.layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: info.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view(&stones)) },
+                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&view(&cells)) },
+                    wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&view(&soft)) },
+                    wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&smooth) },
+                ],
+            })
+        };
+        Recipe { bind: bind(&whole), bytes: bytes + 96, grain: bind(&grain_info), grain_info }
     }
 
     /// Draws a recipe into textures `n` texels wide (a power of two), all levels and compression
     /// included.
     pub fn bake(&self, device: &wgpu::Device, queue: &wgpu::Queue, recipe: &Recipe, n: u32) -> Maps {
         let (enc, plain) = self.fresh(device, recipe, n);
+        self.finish(device, queue, enc, plain)
+    }
+
+    /// Draws the grain that textures with texels `texel` metres wide have no room for into three more, `n`
+    /// texels wide, that cover [`GRAIN`] metres. `trace_grain` puts them over the others.
+    pub fn grain(&self, device: &wgpu::Device, queue: &wgpu::Queue, recipe: &Recipe, texel: f32, n: u32) -> Maps {
+        queue.write_buffer(&recipe.grain_info, 40, bytemuck::bytes_of(&texel));
+        let plain = self.blank(device, n);
+        let mut enc = device.create_command_encoder(&Default::default());
+        self.pass(&mut enc, &plain, 0, &self.grain, |p| p.set_bind_group(1, &recipe.grain, &[]));
         self.finish(device, queue, enc, plain)
     }
 
