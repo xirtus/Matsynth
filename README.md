@@ -166,6 +166,24 @@ the pores and on top, wear, living cover. `EARTH_WGSL` is the shader twin: paste
 ground seen from standing height or further; up close, draw real blades over it.
 `cargo run --release --example earth -- sheet.png [--wide 0.2] [clay ...]` draws a sheet.
 
+## Snow and ice
+
+`snow.rs` takes its colours from what ice was measured to do to light (Warren and Brandt 2008),
+grain size and density. Powder comes out white, old wet snow a little darker, a hole in the snow
+blue inside, ice with few bubbles blue all through. Relief (loose flakes, wind scales, a groomer's
+ribs, lumps) is by eye.
+
+![Powder, wind pack, groomed, slush; lumps, a thin layer over rock, light inside a cut, ice](docs/solid/snow.jpg)
+
+```rust
+use matsynth::snow::{At, look};
+let l = look(&At { p, n, px, broken: 0.6, ..At::powder() });
+```
+
+`reach` in the answer is how far each colour gets into the snow, for light that comes through a
+lip or out of a track. `glint` gives the sparks of single crystals. `SNOW_WGSL` is the shader twin
+(`snow_look`, `snow_glint`), pasted after `TOOLS_WGSL`. Sheet: `cargo run --release --example snow -- sheet.png`.
+
 ## Murals: paintings grown to fit
 
 `mural.rs` paints ceilings and walls. Give it one panel laid out flat, in metres, and it composes
