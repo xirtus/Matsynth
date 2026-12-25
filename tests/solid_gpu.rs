@@ -314,3 +314,54 @@ fn the_shader_tans_the_same_hide() {
     println!("off at {off} of {N}");
     assert!(off < N / 50);
 }
+
+const SNOW_MAIN: &str = "
+@group(0) @binding(0) var<storage, read> points: array<SnowAt>;
+@group(0) @binding(1) var<storage, read_write> seen: array<SnowLook>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+    if (id.x < arrayLength(&points)) {
+        let a = points[id.x];
+        var l = snow_look(a);
+        // the sparks ride along in the third colour of the reach
+        l.reach.z = snow_glint(a.p, vec3f(0.36, 0.8, 0.48), a.px, 1.0);
+        seen[id.x] = l;
+    }
+}";
+
+#[test]
+fn the_shader_lays_the_same_snow() {
+    use matsynth::snow::{At as Snow, SNOW_WGSL, glint, look};
+    let card = Card::new(format!("{TOOLS_WGSL}\n{SNOW_WGSL}\n{SNOW_MAIN}"));
+    let mut r = Rng::new(3);
+    let at: Vec<Snow> = (0..N)
+        .map(|i| Snow {
+            p: [r.range(-8.0, 8.0), r.range(-1.0, 1.0), r.range(-8.0, 8.0)],
+            n: if i % 3 == 0 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] },
+            px: [0.0004, 0.001, 0.01][i % 7 % 3],
+            rho: r.range(40.0, 917.0),
+            grain: r.range(0.0001, 0.001),
+            broken: r.range(-1.0, 1.0).max(0.0),
+            groomed: r.range(-1.0, 1.0).max(0.0),
+            wind: r.range(-1.0, 1.0).max(0.0),
+            turn: r.range(-3.0, 3.0),
+            wet: r.range(-1.0, 1.0).max(0.0),
+            thick: r.range(0.0, 0.4),
+            under: [0.12, 0.10, 0.08],
+        })
+        .collect();
+    let mut bytes: Vec<u8> = Vec::with_capacity(N * 80);
+    for a in &at {
+        [a.p[0], a.p[1], a.p[2], a.rho, a.n[0], a.n[1], a.n[2], a.px, a.under[0], a.under[1], a.under[2], a.grain, a.broken, a.groomed, a.wind, a.turn, a.wet, a.thick, 0.0, 0.0].iter().for_each(|v| bytes.extend(v.to_ne_bytes()));
+    }
+    let v = card.run(&bytes, (N * 48) as u64);
+    let (mut off, mut tilt, mut dark) = (0, 0, 0);
+    for (a, g) in at.iter().zip(v.chunks_exact(12)) {
+        let l = look(a);
+        let d = (0..3).map(|k| (l.albedo[k] - g[k]).abs()).fold((l.rough - g[3]).abs().max((l.glint - g[11]).abs()).max((l.reach[0] / g[8] - 1.0).abs()), f32::max);
+        off += usize::from(!(d < 0.003));
+        tilt += usize::from(!((0..3).map(|k| (l.normal[k] - g[4 + k]).abs()).fold(0.0, f32::max) < 0.03));
+        dark += usize::from(!((glint(a.p, [0.36, 0.8, 0.48], a.px, 1.0) - g[10]).abs() < 0.05));
+    }
+    println!("snow: colour off at {off} of {N}, normal off at {tilt}, sparks off at {dark}");
+    assert!(off <= N / 100 && tilt <= N / 50 && dark <= N / 100);
+}
