@@ -33,6 +33,9 @@ pub mod rock;
 pub mod solid;
 pub mod tomb;
 pub mod stack;
+pub mod trace;
+#[cfg(feature = "gpu")]
+pub mod trace_gpu;
 pub mod ab;
 pub mod calib;
 pub mod cards;
