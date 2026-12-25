@@ -227,8 +227,10 @@ There are three ways to draw it:
 
 1. **Baked.** `bake` makes ordinary compressed textures when a level loads, at any size. Drawing them
    costs what drawing any texture costs. This is the one to use.
-2. **Baked with a thin layer.** `trace_extra` puts back the grain and the sharp edge that are finer than
-   a texel. It only runs where a texel is larger than a pixel, so a few steps from the camera at most.
+2. **Baked with grain.** `Press::grain` makes three small textures of the grain that is finer than a
+   texel, and `trace_grain` lays them over the others where a texel is larger than a pixel, so a few steps
+   from the camera at most. The edges of the stones are drawn sharp there too. Closer than a hand's
+   breadth, `trace_extra` works out what even those have no room for.
 3. **Live.** `trace_look` works out every pixel from the drawing, with no textures but the small ones of
    the recipe. Sharpest, lightest in memory and slowest.
 

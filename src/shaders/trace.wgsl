@@ -171,6 +171,7 @@ fn tr_pebbles(at: vec3f, k: u32, crowd: f32) -> vec4f {
     return best;
 }
 
+// Every size is even on average, so the bed keeps its brightness from any distance.
 fn tr_sand(p: vec2f, coarse: f32, fine: f32) -> Grain {
     var g = Grain(0.0, vec2f(0.0), vec2f(0.0));
     var k = tr_keep(0.0050, fine) - tr_keep(0.0050, coarse);
@@ -195,21 +196,21 @@ fn tr_sand(p: vec2f, coarse: f32, fine: f32) -> Grain {
     if (k > 0.002) {
         let c = tr_pebbles(tr_grid(p, 0.0013), 22u, 0.55);
         let m = tr_noise(tr_grid(p, 0.0010), 29u);
-        g.tone += k * (select(-0.45, 0.85 * c.x + 0.30, c.y > 0.0) + 0.40 * m.x);
+        g.tone += k * (select(-0.30, 0.85 * c.x + 0.45, c.y > 0.0) + 0.40 * m.x);
         g.tint += k * vec2f(0.7 * m.x, 0.5 * c.x);
         g.slope += k * (0.045 * c.zw + 0.010 * m.yz);
     }
     k = tr_keep(0.0005, fine) - tr_keep(0.0005, coarse);
     if (k > 0.002) {
         let c = tr_pebbles(tr_grid(p, 0.00052), 23u, 0.85);
-        g.tone += k * select(-0.80, 0.90 * c.x + 0.15, c.y > 0.0);
+        g.tone += k * select(-0.55, 0.90 * c.x + 0.40, c.y > 0.0);
         g.tint += k * 0.5 * vec2f(c.x, fract(c.x * 5.3) * 2.0 - 1.0);
         g.slope += k * 0.045 * c.zw;
     }
     k = tr_keep(0.00018, fine) - tr_keep(0.00018, coarse);
     if (k > 0.002) {
         let c = tr_pebbles(tr_grid(p, 0.00018), 24u, 0.9);
-        g.tone += k * select(-0.50, 0.65 * c.x + 0.10, c.y > 0.0);
+        g.tone += k * select(-0.36, 0.65 * c.x + 0.24, c.y > 0.0);
         g.tint += k * 0.3 * vec2f(c.x, fract(c.x * 5.3) * 2.0 - 1.0);
         g.slope += k * 0.045 * c.zw;
     }
@@ -337,22 +338,35 @@ fn trace_look(p: vec2f, px: f32) -> Traced {
     return o;
 }
 
-// The thin layer over a finished texture whose texels are `texel` wide: puts back the edge and the
-// grain that did not fit in it. `edge` is what the texture says.
+// What a finished texture whose texels are `coarse` wide has no room for, down to `fine`: a factor for
+// the colour, and slope to add.
 struct Extra { color: vec3f, slope: vec2f };
 
+fn trace_stone_grain(p: vec2f, coarse: f32, fine: f32) -> Extra {
+    let g = tr_granite(p, 0.39, coarse, fine);
+    return Extra(max(tr_tint(g.tint) + 0.22 * g.tone, vec3f(0.15)), g.slope);
+}
+fn trace_bed_grain(p: vec2f, coarse: f32, fine: f32) -> Extra {
+    let g = tr_sand(p, coarse, fine);
+    return Extra(max(tr_tint(g.tint) + 0.30 * g.tone, vec3f(0.15)), g.slope);
+}
+
+// Both, worked out here and now. `edge` is what the finished texture says.
 fn trace_extra(p: vec2f, px: f32, texel: f32, edge: f32) -> Extra {
-    var o = Extra(vec3f(0.0), vec2f(0.0));
     let on = clamp(edge / max(px, 1e-7) + 0.5, 0.0, 1.0);
-    if (on > 0.0) {
-        let g = tr_granite(p, 0.39, texel, px);
-        o.color = max(tr_tint(g.tint) + 0.22 * g.tone, vec3f(0.15)) * on;
-        o.slope = g.slope * on;
-    }
-    if (on < 1.0) {
-        let g = tr_sand(p, texel, px);
-        o.color += max(tr_tint(g.tint) + 0.30 * g.tone, vec3f(0.15)) * (1.0 - on);
-        o.slope += g.slope * (1.0 - on);
-    }
+    var o = Extra(vec3f(0.0), vec2f(0.0));
+    if (on > 0.0) { let g = trace_stone_grain(p, texel, px); o.color = g.color * on; o.slope = g.slope * on; }
+    if (on < 1.0) { let g = trace_bed_grain(p, texel, px); o.color += g.color * (1.0 - on); o.slope += g.slope * (1.0 - on); }
     return o;
+}
+
+// The same out of the three grain textures (`Press::grain`), sampled at p / TRACE_GRAIN. Much quicker.
+const TRACE_GRAIN: f32 = 0.1;
+fn trace_grain(color: vec4f, normal: vec2f, rest: vec4f, px: f32, edge: f32) -> Extra {
+    let on = clamp(edge / max(px, 1e-7) + 0.5, 0.0, 1.0);
+    let n = normal * 2.0 - 1.0;
+    let stone = Extra(color.rgb * 2.0, -n / sqrt(max(1.0 - dot(n, n), 0.02)));
+    // the bed goes by light and dark alone
+    let bed = Extra(vec3f(color.a * 2.0), rest.yz * 2.0 - 1.0);
+    return Extra(mix(bed.color, stone.color, on), mix(bed.slope, stone.slope, on));
 }

@@ -1,5 +1,6 @@
 // A street of stones under the sun, with one of five surfaces. `KIND` and `RELIEF` are put in front:
-// 0 finished textures, 1 textures with the thin live layer, 2 everything live.
+// 0 finished textures, 1 textures with a thin layer of grain textures over them, 2 everything live,
+// 3 textures with a thin live layer.
 struct Eye {
     at: vec3f, wide: f32,       // wide: half the picture's width at distance 1
     right: vec3f, tall: f32,
@@ -12,6 +13,9 @@ struct Eye {
 @group(0) @binding(2) var map_normal: texture_2d<f32>;
 @group(0) @binding(3) var map_rest: texture_2d<f32>;
 @group(0) @binding(4) var map_smooth: sampler;
+@group(0) @binding(5) var fine_color: texture_2d<f32>;
+@group(0) @binding(6) var fine_normal: texture_2d<f32>;
+@group(0) @binding(7) var fine_rest: texture_2d<f32>;
 
 struct Shown { @builtin(position) at: vec4f, @location(0) ndc: vec2f };
 @vertex fn screen(@builtin(vertex_index) i: u32) -> Shown {
@@ -64,17 +68,30 @@ fn high(p: vec2f, dx: vec2f, dy: vec2f) -> f32 {
         albedo = t.albedo; slope = t.slope; rough = t.rough; open = t.open;
     } else {
         var q = p; var extra = Extra(vec3f(1.0), vec2f(0.0));
-        let near = KIND == 1 && px < eye.texel * 0.9;
+        let near = (KIND == 1 || KIND == 3) && px < eye.texel * 0.9;
         if (near) {
             // colour from a texel and a half inside, so that the edge can be drawn sharp
             let e = textureSampleGrad(map_color, map_smooth, p / eye.size, one, two).a;
             let s = (e - 0.5) * 0.01;
             let t = eye.texel;
-            let g = vec2f(textureSampleGrad(map_color, map_smooth, (p + vec2f(t, 0.0)) / eye.size, one, two).a - textureSampleGrad(map_color, map_smooth, (p - vec2f(t, 0.0)) / eye.size, one, two).a,
-                textureSampleGrad(map_color, map_smooth, (p + vec2f(0.0, t)) / eye.size, one, two).a - textureSampleGrad(map_color, map_smooth, (p - vec2f(0.0, t)) / eye.size, one, two).a);
-            extra = trace_extra(p, px, eye.texel, s);
             let push = max(1.3 * t - abs(s), 0.0) * select(-1.0, 1.0, s > 0.0);
-            q = p + g / max(length(g), 1e-4) * push;
+            if (push != 0.0) {
+                let g = vec2f(textureSampleLevel(map_color, map_smooth, (p + vec2f(t, 0.0)) / eye.size, 0.0).a - textureSampleLevel(map_color, map_smooth, (p - vec2f(t, 0.0)) / eye.size, 0.0).a,
+                    textureSampleLevel(map_color, map_smooth, (p + vec2f(0.0, t)) / eye.size, 0.0).a - textureSampleLevel(map_color, map_smooth, (p - vec2f(0.0, t)) / eye.size, 0.0).a);
+                q = p + g / max(length(g), 1e-4) * push;
+            }
+            if (KIND == 3) {
+                extra = trace_extra(p, px, eye.texel, s);
+            } else {
+                let at = p / TRACE_GRAIN; let ax = dx / TRACE_GRAIN; let ay = dy / TRACE_GRAIN;
+                extra = trace_grain(textureSampleGrad(fine_color, map_smooth, at, ax, ay), textureSampleGrad(fine_normal, map_smooth, at, ax, ay).xy, textureSampleGrad(fine_rest, map_smooth, at, ax, ay), px, s);
+                // closer still, what even those have no room for
+                let least = TRACE_GRAIN / f32(textureDimensions(fine_color).x);
+                if (px < least * 0.6) {
+                    let e = trace_extra(p, px, least, s);
+                    extra.color *= e.color; extra.slope += e.slope;
+                }
+            }
         }
         let c = textureSampleGrad(map_color, map_smooth, q / eye.size, one, two);
         let n = textureSampleGrad(map_normal, map_smooth, p / eye.size, one, two).xy * 2.0 - 1.0;
