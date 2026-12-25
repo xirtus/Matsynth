@@ -205,6 +205,39 @@ let frieze = Band::Balls.cut(0.14, 3.0, seed, 0.004); // 14 cm wide, 3 m long
 `cargo run --release --example wall -- wall.png` cuts a whole bay of a church, and `--example vault
 -- wall.png --view wall` stands in front of it.
 
+## Tracing: a scan kept as a drawing
+
+`trace.rs` does to a scanned PBR material what tracing a photo into vector art does to a picture. It
+finds every stone of a pavement and keeps its outline (64 distances from the middle), how it lies, two
+soft colour meshes, one for the stones and one for the bed, and how strong each stone's grain is. That
+is all: a square metre of granite setts weighs 85 KB, where the 4k scan it came from weighs 28 MB.
+
+![One traced pavement from standing height down to its crystals](docs/trace/near-and-far.jpg)
+
+```rust
+let (drawing, _) = trace(&Scan::load(dir, "my_setts", 1.0)?, 128); // needs the 4k jpgs
+std::fs::write("my_setts.trace", drawing.pack())?;
+
+let press = Press::new(&device);                     // feature `gpu`
+let recipe = press.load(&device, &queue, &drawing);
+let maps = press.bake(&device, &queue, &recipe, 1024); // BC3 + BC5 + BC1, all mip levels
+```
+
+There are three ways to draw it:
+
+1. **Baked.** `bake` makes ordinary compressed textures when a level loads, at any size. Drawing them
+   costs what drawing any texture costs. This is the one to use.
+2. **Baked with a thin layer.** `trace_extra` puts back the grain and the sharp edge that are finer than
+   a texel. It only runs where a texel is larger than a pixel, so a few steps from the camera at most.
+3. **Live.** `trace_look` works out every pixel from the drawing, with no textures but the small ones of
+   the recipe. Sharpest, lightest in memory and slowest.
+
+Slopes too small for a texel or a pixel become roughness, in the mip levels too, so far ground keeps
+its sheen. What a tracing loses: litter, moss tufts and anything else that isn't a stone or the bed. It
+needs laid stones, some six to fourteen across the picture; bark or grass have no outlines to trace.
+
+`examples/trace_view.rs` draws a traced scan beside the scan at five distances and times each way.
+
 ## Velvet and other pile: light among standing fibres
 
 `pile.rs` is for cloth that has no surface to speak of. `stand` says which way the fibres point at a

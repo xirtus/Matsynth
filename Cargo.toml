@@ -28,6 +28,10 @@ pollster = "1.0.1"
 name = "horizon_gpu"
 required-features = ["gpu"]
 
+[[example]]
+name = "trace_view"
+required-features = ["gpu"]
+
 [[bin]]
 name = "matsynth"
 path = "src/bin/matsynth.rs"
