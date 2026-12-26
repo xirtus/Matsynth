@@ -32,6 +32,7 @@ pub mod relief_proof;
 pub mod rock;
 pub mod snow;
 pub mod solid;
+pub mod tissue;
 pub mod tomb;
 pub mod stack;
 pub mod trace;
