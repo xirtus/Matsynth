@@ -1,5 +1,5 @@
 //! Painted panels: sound at every point, the same each time, the same from near and far.
-use matsynth::mural::{Page, Style, Web, grow};
+use mapsynth::mural::{Page, Style, Web, grow};
 
 fn panel(seed: u32) -> Web {
     Web { edge: vec![[0.0, 0.0], [1.2, 1.6], [2.6, 5.0], [0.0, 5.0]], root: [0.0, 0.0], heart: [2.6, 5.0], seed, note: 2 }

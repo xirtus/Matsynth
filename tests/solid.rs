@@ -1,6 +1,6 @@
 //! What every solid material promises, whatever the piece, the face or the state.
-use matsynth::rng::Rng;
-use matsynth::solid::{At, Face, Look, Matter, look};
+use mapsynth::rng::Rng;
+use mapsynth::solid::{At, Face, Look, Matter, look};
 
 const HALF: [f32; 3] = [0.3, 0.09, 0.01];
 

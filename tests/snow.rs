@@ -1,6 +1,6 @@
 //! What snow promises: colours that were measured, steady with distance, valid in every state.
-use matsynth::rng::Rng;
-use matsynth::snow::{At, glint, look, optics};
+use mapsynth::rng::Rng;
+use mapsynth::snow::{At, glint, look, optics};
 
 fn mean(a: At) -> [f64; 3] {
     let mut r = Rng::new(9);

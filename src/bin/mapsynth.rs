@@ -1,23 +1,23 @@
-//! Matsynth command line.
+//! MapSynth command line.
 //!
-//! `matsynth gen [--mats a,b] [--size 1024] [--seed 7] --out DIR`
+//! `mapsynth gen [--mats a,b] [--size 1024] [--seed 7] --out DIR`
 //!     grow materials and write Poly Haven-named maps (`<scan>_diff_1k.png` ...).
-//! `matsynth ab --refs DIR --out DIR [--mats a,b] [--fit]`
+//! `mapsynth ab --refs DIR --out DIR [--mats a,b] [--fit]`
 //!     grow, (re)fit the tone curves to the scans with --fit, write side-by-side sheets and
 //!     a markdown score table (`ab.md`).
-//! `matsynth fit --refs DIR --scan NAME --engine bark|rock|ground --size-m M [--name N] [--passes 3] --out DIR`
+//! `mapsynth fit --refs DIR --scan NAME --engine bark|rock|ground --size-m M [--name N] [--passes 3] --out DIR`
 //!     fit a new preset to a scan: palette, template, shape search, tone. Writes
 //!     `presets/<name>.preset` in the crate and an A/B sheet `ab_<name>.png` in DIR.
-//! `matsynth preset NAME [--size 1024] --out DIR` grow a shipped preset.
-//! `matsynth preset NAME --stack` also writes curvature, cavity, porosity (and stone ids/edge
+//! `mapsynth preset NAME [--size 1024] --out DIR` grow a shipped preset.
+//! `mapsynth preset NAME --stack` also writes curvature, cavity, porosity (and stone ids/edge
 //!     distance for masonry).
-//! `matsynth oracle NAME [--refs DIR] --out DIR` grazing-sun renders (10 and 20 degrees), a
+//! `mapsynth oracle NAME [--refs DIR] --out DIR` grazing-sun renders (10 and 20 degrees), a
 //!     2x2 wrap tile and a table: height-normal agreement, baked light, seams, height levels.
-//! `matsynth relief3d NAME [--tol M] [--sun DEG] --out DIR` parallax quad vs real micro-mesh
+//! `mapsynth relief3d NAME [--tol M] [--sun DEG] --out DIR` parallax quad vs real micro-mesh
 //!     (the same tracer, a ball, a low sun), plus mesh and meshlet stats.
-//! `matsynth cards NAME --out DIR` response cards: dry, damp, puddles, worn, mossy, all.
-//! `matsynth list` list shipped presets with their scores.
-use matsynth::*;
+//! `mapsynth cards NAME --out DIR` response cards: dry, damp, puddles, worn, mossy, all.
+//! `mapsynth list` list shipped presets with their scores.
+use mapsynth::*;
 use std::path::PathBuf;
 
 fn main() {
@@ -26,7 +26,7 @@ fn main() {
     let has = |k: &str| args.iter().any(|a| a == k);
     let size: usize = get("--size").and_then(|s| s.parse().ok()).unwrap_or(1024);
     let seed: u64 = get("--seed").and_then(|s| s.parse().ok()).unwrap_or(7);
-    let out = PathBuf::from(get("--out").unwrap_or_else(|| "matsynth-out".into()));
+    let out = PathBuf::from(get("--out").unwrap_or_else(|| "mapsynth-out".into()));
     let mats: Vec<Entry> = match get("--mats") {
         Some(l) => l.split(',').map(|n| *MATERIALS.iter().find(|e| e.name == n).unwrap_or_else(|| panic!("unknown material {n}"))).collect(),
         None => MATERIALS.to_vec(),
@@ -62,7 +62,7 @@ fn main() {
         if has("--stack") {
             // Curvature, cavity and porosity for every engine (joints soak for masonry).
             let joint = if let preset::Engine::Masonry(mp) = &p.engine {
-                let st = matsynth::masonry::grow_stack(mp, size);
+                let st = mapsynth::masonry::grow_stack(mp, size);
                 Some(field::Field { n: size, d: st.id.iter().map(|i| if *i == 0 { 1.0 } else { 0.0 }).collect() }.blur(1, 1))
             } else {
                 None
@@ -72,7 +72,7 @@ fn main() {
             // The full per-stone stack (masonry): stone ids (16-bit, 0 = joint, no
             // antialiasing) and signed edge distance (16-bit, 0.5 = on the edge, 1 cm span).
             if let preset::Engine::Masonry(mp) = &p.engine {
-                let st = matsynth::masonry::grow_stack(mp, size);
+                let st = mapsynth::masonry::grow_stack(mp, size);
                 let n = size as u32;
                 let id = image::ImageBuffer::<image::Luma<u16>, Vec<u16>>::from_fn(n, n, |x, y| image::Luma([st.id[(y * n + x) as usize].min(65535) as u16]));
                 id.save(out.join(format!("{}_id.png", p.scan))).expect("write id");
@@ -154,7 +154,7 @@ fn main() {
         std::fs::create_dir_all(&out).expect("out dir");
         let m = p.grow(size);
         let joint = if let preset::Engine::Masonry(mp) = &p.engine {
-            let st = matsynth::masonry::grow_stack(mp, size);
+            let st = mapsynth::masonry::grow_stack(mp, size);
             Some(field::Field { n: size, d: st.id.iter().map(|i| if *i == 0 { 1.0 } else { 0.0 }).collect() }.blur(1, 1))
         } else {
             None
@@ -202,7 +202,7 @@ fn main() {
         std::fs::create_dir_all(&out).expect("out dir");
         let tol: f32 = get("--tol").and_then(|s| s.parse().ok()).unwrap_or(0.0002);
         let (m, st) = if let preset::Engine::Masonry(mp) = &p.engine {
-            let st = matsynth::masonry::grow_stack(mp, size);
+            let st = mapsynth::masonry::grow_stack(mp, size);
             (p.grow(size), Some(st))
         } else {
             (p.grow(size), None)
@@ -307,7 +307,7 @@ fn main() {
         return;
     }
     std::fs::create_dir_all(&out).expect("out dir");
-    let mut md = String::from("# Matsynth A/B against Poly Haven scans\n\n");
+    let mut md = String::from("# MapSynth A/B against Poly Haven scans\n\n");
     for e in mats {
         let t = std::time::Instant::now();
         let Some(mut m) = (if cmd == "ab" && has("--fit") { grow_raw(e.name, size, seed) } else { grow(e.name, size, seed) }) else {

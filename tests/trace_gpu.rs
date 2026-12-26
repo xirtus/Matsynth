@@ -1,7 +1,7 @@
 //! A drawing of two stones, baked. Needs an adapter (`apt install mesa-vulkan-drivers` has one).
 #![cfg(feature = "gpu")]
-use matsynth::trace::{RAYS, Stone, Tracing};
-use matsynth::trace_gpu::Press;
+use mapsynth::trace::{RAYS, Stone, Tracing};
+use mapsynth::trace_gpu::Press;
 
 const N: u32 = 512;
 

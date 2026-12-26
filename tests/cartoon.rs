@@ -1,7 +1,7 @@
 //! A lit drawing painted as a leaded window: leads where panes meet, folds painted dark, nothing
 //! between fingers, the same each time.
-use matsynth::cartoon::{Cartoon, Glass, Mark};
-use matsynth::mural::{Dot, Page};
+use mapsynth::cartoon::{Cartoon, Glass, Mark};
+use mapsynth::mural::{Dot, Page};
 
 const STEP: f32 = 0.0005;
 

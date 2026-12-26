@@ -1,5 +1,5 @@
 //! Presets survive a round trip through their text form, and every shipped preset grows.
-use matsynth::{preset, presets};
+use mapsynth::{preset, presets};
 
 #[test]
 fn templates_round_trip() {
@@ -11,6 +11,17 @@ fn templates_round_trip() {
             assert_eq!(a, q.to_text(), "{engine}/{} changed in a round trip", p.name);
         }
     }
+}
+
+#[test]
+fn presets_from_before_the_new_name_load() {
+    let mut p = preset::templates("bark").remove(0);
+    p.scan = "x".into();
+    let new = p.to_text();
+    let old = new.replacen("mapsynth 1", "matsynth 1", 1);
+    assert_ne!(new, old);
+    assert_eq!(preset::Preset::from_text(&old).expect("an old preset").to_text(), new);
+    assert!(preset::Preset::from_text(&new.replacen("mapsynth 1", "other 1", 1)).is_none());
 }
 
 #[test]

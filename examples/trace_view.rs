@@ -1,7 +1,7 @@
 //! Looks at a traced scan from far to near, beside the scan, and times each way of drawing it.
 //! `cargo run --release --features gpu --example trace_view -- SCANS STEM METRES OUT [--time]`
-use matsynth::trace::{Scan, Tracing, trace};
-use matsynth::trace_gpu::{Maps, Press, TRACE_BINDINGS_WGSL, TRACE_WGSL};
+use mapsynth::trace::{Scan, Tracing, trace};
+use mapsynth::trace_gpu::{Maps, Press, TRACE_BINDINGS_WGSL, TRACE_WGSL};
 use std::path::Path;
 use wgpu::util::DeviceExt;
 
@@ -93,7 +93,7 @@ impl Card {
     }
 
     /// Draws `times` pictures; gives back the last one and the middle time of one, milliseconds.
-    fn draw(&self, v: &View, maps: &Maps, grain: &Maps, recipe: &matsynth::trace_gpu::Recipe, eye: &[f32; 20], size: [u32; 2], times: usize) -> (image::RgbaImage, f64) {
+    fn draw(&self, v: &View, maps: &Maps, grain: &Maps, recipe: &mapsynth::trace_gpu::Recipe, eye: &[f32; 20], size: [u32; 2], times: usize) -> (image::RgbaImage, f64) {
         let d = &self.device;
         let info = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(eye), usage: wgpu::BufferUsages::UNIFORM });
         let (views, fine) = (maps.views(), grain.views());

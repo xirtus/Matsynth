@@ -1,7 +1,7 @@
 //! Reliefs, hieroglyphs and the invented script.
-use matsynth::bas::{Bas, Place, Wall, Work, earth};
-use matsynth::signs::{Look, Run, Text, codes, sign, size};
-use matsynth::{lost, tomb};
+use mapsynth::bas::{Bas, Place, Wall, Work, earth};
+use mapsynth::signs::{Look, Run, Text, codes, sign, size};
+use mapsynth::{lost, tomb};
 
 /// The part of a wall that has something on it: left, top, right, foot in metres.
 fn extent(b: &Bas, step: f32) -> [f32; 4] {

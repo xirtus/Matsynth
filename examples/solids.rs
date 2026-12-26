@@ -1,8 +1,8 @@
 //! Swatches of the solid materials: `solids OUT.png [--burn B] [--wet W] [--wear W] [--wide M] [--flat] [MATTER ...]`.
 //! `--flat` draws the plain colour, without light, to hold against a scan.
 //! A row for each: 30 cm (or `--wide` metres) of its good side, 5 cm close up, the end sawn off, the end snapped off.
-use matsynth::field::par_rows;
-use matsynth::solid::{At, Face, Look, Matter, look};
+use mapsynth::field::par_rows;
+use mapsynth::solid::{At, Face, Look, Matter, look};
 
 const N: usize = 360;
 
@@ -87,7 +87,7 @@ fn main() {
                     sum[k] += c[k] * 0.25;
                 }
             }
-            *o = sum.map(|v| (matsynth::material::to_srgb(v) * 255.0 + 0.5) as u8);
+            *o = sum.map(|v| (mapsynth::material::to_srgb(v) * 255.0 + 0.5) as u8);
         }
     });
     image::RgbImage::from_fn(w as u32, h as u32, |x, y| image::Rgb(px[y as usize * w + x as usize])).save(&out).expect("save");

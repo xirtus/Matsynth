@@ -3,10 +3,10 @@
 //! pushed into soft folds, for judging how it takes the light.
 //!
 //! `cargo run --release --example swatch -- OUT.png [--wide 0.04] [--size 400] [--row 4] [--fold] NAME...`
-use matsynth::cloth::{Knit, Spot, cloth, look};
-use matsynth::field::par_rows;
-use matsynth::material::to_srgb;
-use matsynth::pile::{glance, pile, stand};
+use mapsynth::cloth::{Knit, Spot, cloth, look};
+use mapsynth::field::par_rows;
+use mapsynth::material::to_srgb;
+use mapsynth::pile::{glance, pile, stand};
 
 type V = [f32; 3];
 fn dot(a: V, b: V) -> f32 {

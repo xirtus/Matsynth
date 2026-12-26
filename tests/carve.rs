@@ -1,5 +1,5 @@
 //! Carved stone: it sits in its frame, it covers its field, and its mouldings close.
-use matsynth::carve::{Band, Field, Ornament};
+use mapsynth::carve::{Band, Field, Ornament};
 
 const ALL: [Ornament; 3] = [Ornament::Net, Ornament::Vine, Ornament::Shells];
 

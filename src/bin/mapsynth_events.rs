@@ -1,13 +1,13 @@
 //! Events demo: a patch of park dirt that a car drives through and slides on, someone walks
 //! across, gets splashed, rained on, then dries out over a day.
 //!
-//! `matsynth_events [--preset park_dirt] [--size 1024] [--out DIR]`
+//! `mapsynth_events [--preset park_dirt] [--size 1024] [--out DIR]`
 //!
 //! Writes a lit render (sun 35 deg, as `ab`) of each stage, a 1:1 close-up of the same corner,
 //! an overlay of the re-baked rectangles, the final maps and `results.md` with timings.
-use matsynth::ab::Layers;
-use matsynth::events::{Event, Rect, Surface};
-use matsynth::material::to_srgb;
+use mapsynth::ab::Layers;
+use mapsynth::events::{Event, Rect, Surface};
+use mapsynth::material::to_srgb;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -168,7 +168,7 @@ fn main() {
     // results.md
     let tile = n * n;
     let mut md = format!(
-        "# Matsynth events: {preset} at {n}^2 ({size} m, {:.1} mm/texel)\n\nGrown in {grow_ms:.0} ms. Lit with the `ab` sun (35 deg). \
+        "# MapSynth events: {preset} at {n}^2 ({size} m, {:.1} mm/texel)\n\nGrown in {grow_ms:.0} ms. Lit with the `ab` sun (35 deg). \
          The sheet shows stages 0-6 left to right, top to bottom, and the 24 h close-up last. Close-ups are 1:1 texels of the {}-texel square at ({}, {}).\n\n\
          | stage | what | events | apply ms | bake ms |\n|---|---|---|---|---|\n",
         1000.0 * size / n as f32,

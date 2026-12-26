@@ -1,7 +1,7 @@
 //! What the ground promises: valid everywhere, layered, steady with distance, and it answers
 //! what happens to it.
-use matsynth::earth::{Earth, Here, look};
-use matsynth::rng::Rng;
+use mapsynth::earth::{Earth, Here, look};
+use mapsynth::rng::Rng;
 
 fn mean(e: Earth, a: Here) -> [f64; 3] {
     let mut r = Rng::new(9);

@@ -1,7 +1,7 @@
 //! Swatches of snow and ice under a low sun: `snow OUT.png [--wide M]`. Above: powder, wind pack, a groomed run, slush.
 //! Below: lumps few to many, a thin layer over rock, a cut 40 cm deep lit through from behind, ice.
-use matsynth::field::par_rows;
-use matsynth::snow::{At, glint, look};
+use mapsynth::field::par_rows;
+use mapsynth::snow::{At, glint, look};
 
 const N: usize = 520;
 
@@ -25,7 +25,7 @@ fn main() {
                     2 => put(At { turn: 0.35, ..At::groomed() }),
                     3 => put(At::slush()),
                     4 => put(At { broken: u, rho: 180.0, ..At::powder() }),
-                    5 => put(At { thick: (0.05 * u + 0.012 * matsynth::snow::look(&At { broken: 1.0, p: [v, 3.0, u], ..At::powder() }).height / 0.01).max(0.0), rho: 220.0, ..At::powder() }),
+                    5 => put(At { thick: (0.05 * u + 0.012 * mapsynth::snow::look(&At { broken: 1.0, p: [v, 3.0, u], ..At::powder() }).height / 0.01).max(0.0), rho: 220.0, ..At::powder() }),
                     6 => At { p: [u * wide, -v * 0.4, 0.3], n: [0.0, 0.0, 1.0], rho: 160.0, ..put(At::powder()) },
                     _ => put(At::ice()),
                 };
@@ -52,7 +52,7 @@ fn main() {
                     sum[k] += c / 9.0;
                 }
             }
-            *o = sum.map(|v| (matsynth::material::to_srgb((v * 0.62).min(1.0)) * 255.0 + 0.5) as u8);
+            *o = sum.map(|v| (mapsynth::material::to_srgb((v * 0.62).min(1.0)) * 255.0 + 0.5) as u8);
         }
     });
     image::RgbImage::from_fn(w as u32, h as u32, |x, y| image::Rgb(px[y as usize * w + x as usize])).save(&out).expect("save");

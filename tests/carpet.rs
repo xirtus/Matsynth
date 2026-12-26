@@ -1,5 +1,5 @@
 //! Carpets: drawn for their size, sound wool everywhere, the same colour from near and far.
-use matsynth::carpet::{Design, FRINGE, weave};
+use mapsynth::carpet::{Design, FRINGE, weave};
 
 #[test]
 fn every_design_turns_its_corners_at_any_size() {

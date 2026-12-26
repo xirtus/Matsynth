@@ -2,15 +2,15 @@
 //! Cloth under the magnifier: the weave as real relief and its loose hairs as real strands, path traced.
 //!
 //! `cargo run --release --example cloth -- OUT.png [--wide 0.03] [--size 900x600] [--samples 48] [--low] NAME...`
-use matsynth::cloth::{Cloth, Spot, cloth, look};
-use matsynth::field::par_rows;
-use matsynth::light::{Sky, path_trace};
-use matsynth::material::to_srgb;
-use matsynth::mesh::{Mesh, V3, v3};
-use matsynth::object::Scene;
-use matsynth::rng::Rng;
-use matsynth::bvh::Ray;
-use matsynth::strand::{Fuzz, fuzz, tubes};
+use mapsynth::cloth::{Cloth, Spot, cloth, look};
+use mapsynth::field::par_rows;
+use mapsynth::light::{Sky, path_trace};
+use mapsynth::material::to_srgb;
+use mapsynth::mesh::{Mesh, V3, v3};
+use mapsynth::object::Scene;
+use mapsynth::rng::Rng;
+use mapsynth::bvh::Ray;
+use mapsynth::strand::{Fuzz, fuzz, tubes};
 
 fn sheet(c: &Cloth, w: f32, d: f32, step: f32, roll: &(dyn Fn(f32, f32) -> f32 + Sync)) -> Mesh {
     let (nx, nz) = ((w / step) as usize, (d / step) as usize);
