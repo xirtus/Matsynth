@@ -1,5 +1,5 @@
 //! Events in, regrown patch out: conservation, determinism, dirty rectangles.
-use matsynth::events::{Event, Rect, Surface};
+use mapsynth::events::{Event, Rect, Surface};
 
 const N: usize = 256;
 
@@ -28,7 +28,7 @@ fn fresh_surface_bakes_to_the_grown_material() {
     let mut s = surface();
     s.mark_all();
     s.bake();
-    let m = matsynth::presets::get("park_dirt").expect("preset").grow(N);
+    let m = mapsynth::presets::get("park_dirt").expect("preset").grow(N);
     assert_eq!(s.albedo(), &m.albedo[..]);
     assert_eq!(s.rough(), &m.rough.d[..]);
     assert_eq!(s.height(), &m.height.d[..]);

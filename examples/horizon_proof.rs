@@ -1,8 +1,8 @@
 //! Baked horizon maps against traced shadows on a grown tile: error, cost, and a sheet that
 //! shows what the bake holds and what it cannot (a moving ball).
 //! `cargo run --release --example horizon_proof -- NAME OUTDIR`
-use matsynth::horizon::*;
-use matsynth::*;
+use mapsynth::horizon::*;
+use mapsynth::*;
 use std::time::Instant;
 
 fn main() {

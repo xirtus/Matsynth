@@ -1,7 +1,7 @@
 //! Events in, regrown patch out.
 //!
 //! A game knows *where* something happened to the ground (a tyre slid, a boot stepped, a wave
-//! splashed); Matsynth knows *what that does to the surface*. A [`Surface`] is a grown ground
+//! splashed); MapSynth knows *what that does to the surface*. A [`Surface`] is a grown ground
 //! material plus the physical state of every texel. [`Surface::apply`] changes that state the
 //! way the event changes real soil, [`Surface::advance`] lets time pass, and
 //! [`Surface::bake`] re-bakes only the texels whose state changed and returns the rectangles to

@@ -1,11 +1,11 @@
 //! The shader's materials are the Rust ones: thousands of random points of every material, face
 //! and state, looked at by both. Needs an adapter (`apt install mesa-vulkan-drivers` has one).
 #![cfg(feature = "gpu")]
-use matsynth::rng::Rng;
-use matsynth::cloth::{self, Spot};
-use matsynth::earth::{self, EARTH_WGSL, Earth, Here};
-use matsynth::{hide, pile};
-use matsynth::solid::{At, Face, Matter, SOLID_WGSL, TOOLS_WGSL, look};
+use mapsynth::rng::Rng;
+use mapsynth::cloth::{self, Spot};
+use mapsynth::earth::{self, EARTH_WGSL, Earth, Here};
+use mapsynth::{hide, pile};
+use mapsynth::solid::{At, Face, Matter, SOLID_WGSL, TOOLS_WGSL, look};
 use wgpu::util::DeviceExt;
 
 const N: usize = 6000;
@@ -330,7 +330,7 @@ const SNOW_MAIN: &str = "
 
 #[test]
 fn the_shader_lays_the_same_snow() {
-    use matsynth::snow::{At as Snow, SNOW_WGSL, glint, look};
+    use mapsynth::snow::{At as Snow, SNOW_WGSL, glint, look};
     let card = Card::new(format!("{TOOLS_WGSL}\n{SNOW_WGSL}\n{SNOW_MAIN}"));
     let mut r = Rng::new(3);
     let at: Vec<Snow> = (0..N)

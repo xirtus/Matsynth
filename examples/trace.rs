@@ -1,5 +1,5 @@
 //! Traces a scan into a drawing: `trace DIR STEM METRES OUT.png` also paints what it found.
-use matsynth::trace::{Scan, direction, trace};
+use mapsynth::trace::{Scan, direction, trace};
 use std::path::Path;
 
 fn main() {

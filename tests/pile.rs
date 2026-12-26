@@ -1,5 +1,5 @@
 //! Velvet is dark face on and pale along its edge, never sends back more light than it gets, and keeps its tone from near to far.
-use matsynth::pile::{PILES, glance, pile, stand};
+use mapsynth::pile::{PILES, glance, pile, stand};
 use std::f32::consts::{PI, TAU};
 
 fn at(tilt: f32, turn: f32) -> [f32; 3] {
@@ -8,7 +8,7 @@ fn at(tilt: f32, turn: f32) -> [f32; 3] {
 const N: [f32; 3] = [0.0, 0.0, 1.0];
 
 /// All the light sent to `v` under an even white sky.
-fn under_sky(c: &matsynth::pile::Pile, dye: [f32; 3], way: [f32; 3], v: [f32; 3]) -> [f32; 3] {
+fn under_sky(c: &mapsynth::pile::Pile, dye: [f32; 3], way: [f32; 3], v: [f32; 3]) -> [f32; 3] {
     let (a, b) = (64, 96);
     let mut s = [0.0; 3];
     for i in 0..a {

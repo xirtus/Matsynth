@@ -1,5 +1,5 @@
 //! Every material grows, is finite, deterministic and tiles.
-use matsynth::{grow, MATERIALS};
+use mapsynth::{grow, MATERIALS};
 
 #[test]
 fn materials_grow_deterministic_and_tile() {
@@ -20,7 +20,7 @@ fn materials_grow_deterministic_and_tile() {
 }
 
 /// Mean height step across the top/bottom wrap edge over the mean interior row step.
-fn y_seam_ratio(h: &matsynth::field::Field) -> (f32, f32) {
+fn y_seam_ratio(h: &mapsynth::field::Field) -> (f32, f32) {
     let n = h.n;
     let step = |y0: usize, y1: usize| (0..n).map(|x| (h.d[y0 * n + x] - h.d[y1 * n + x]).abs()).sum::<f32>() / n as f32;
     let seam = step(n - 1, 0);
@@ -37,7 +37,7 @@ fn materials_and_presets_tile_across_y() {
     }
     // At full size: a strip seam on bark was 4-6x the interior step at 1024 but hid at 256.
     for name in ["pine_bark", "bark_brown_02", "medieval_blocks_02"] {
-        let p = matsynth::presets::get(name).unwrap_or_else(|| panic!("preset {name}"));
+        let p = mapsynth::presets::get(name).unwrap_or_else(|| panic!("preset {name}"));
         let m = p.grow(1024);
         let (seam, inner) = y_seam_ratio(&m.height);
         assert!(seam < 2.5 * inner + 1e-6, "preset {name} tiles across y (seam {seam}, inner {inner})");

@@ -1,8 +1,8 @@
 //! One bay of a church wall in the manner of Toledo and Valladolid, put together from
-//! [`matsynth::carve`]: a window under balls, rope and leaves, blind arches, panels of vine and
+//! [`mapsynth::carve`]: a window under balls, rope and leaves, blind arches, panels of vine and
 //! net, and clustered shafts that carry the ribs. The large shapes here belong to the example.
-use matsynth::carve::{Band, Field, Ornament, Relief, balls, crocket, flower, net, pomegranate, relief, roll, rope, shell};
-use matsynth::mural::Web;
+use mapsynth::carve::{Band, Field, Ornament, Relief, balls, crocket, flower, net, pomegranate, relief, roll, rope, shell};
+use mapsynth::mural::Web;
 
 type P = [f32; 2];
 fn ss(a: f32, b: f32, x: f32) -> f32 {

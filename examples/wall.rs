@@ -1,8 +1,8 @@
 //! A carved church wall, flat on, lit from the upper left: `wall OUT.png [--step MM] [--seed N]`.
 //! `--only net|vine|shells|rope|balls|roses|stem --size 1.2x0.8` cuts one ornament instead.
-use matsynth::carve::{Band, Field, Ornament};
-use matsynth::field::par_rows;
-use matsynth::material::to_srgb;
+use mapsynth::carve::{Band, Field, Ornament};
+use mapsynth::field::par_rows;
+use mapsynth::material::to_srgb;
 
 mod church;
 

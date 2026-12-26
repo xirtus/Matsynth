@@ -1,7 +1,7 @@
 //! Egyptian signs and walls, drawn and lit: `cargo run --release --example tomb -- signs out.png`
-use matsynth::bas::{Bas, Wall, Work};
-use matsynth::mural::Page;
-use matsynth::signs::{Look, codes, sign, size};
+use mapsynth::bas::{Bas, Wall, Work};
+use mapsynth::mural::Page;
+use mapsynth::signs::{Look, codes, sign, size};
 
 /// A lamp from the upper left, low over the wall, with the shadows it throws, and light from the room.
 fn lit(page: &Page, glow: &[f32]) -> image::RgbImage {
@@ -11,7 +11,7 @@ fn lit(page: &Page, glow: &[f32]) -> image::RgbImage {
         let mut a = glow.to_vec();
         for _ in 0..3 {
             let mut o = vec![0.0f32; w * h];
-            matsynth::field::par_rows(&mut o, w, |y, row| {
+            mapsynth::field::par_rows(&mut o, w, |y, row| {
                 let line = &a[y * w..(y + 1) * w];
                 let mut sum: f32 = line[..r.min(w)].iter().sum();
                 for (x, v) in row.iter_mut().enumerate() {
@@ -20,7 +20,7 @@ fn lit(page: &Page, glow: &[f32]) -> image::RgbImage {
                 }
             });
             let mut p = vec![0.0f32; w * h];
-            matsynth::field::par_rows(&mut p, w, |y, row| {
+            mapsynth::field::par_rows(&mut p, w, |y, row| {
                 for n in y.saturating_sub(r)..=(y + r).min(h - 1) {
                     for (v, s) in row.iter_mut().zip(&o[n * w..(n + 1) * w]) {
                         *v += s / (2 * r + 1) as f32;
@@ -41,7 +41,7 @@ fn lit(page: &Page, glow: &[f32]) -> image::RgbImage {
     };
     let mut img = image::RgbImage::new(w as u32, h as u32);
     let mut rows = vec![[0u8; 3]; w * h];
-    matsynth::field::par_rows(&mut rows, w, |j, row| {
+    mapsynth::field::par_rows(&mut rows, w, |j, row| {
         for (i, out) in row.iter_mut().enumerate() {
             let (x, y) = (i as i32, j as i32);
             let d = at(x, y);
@@ -112,7 +112,7 @@ fn files(page: &Page, glow: &[f32], name: &str) {
     let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
     image::RgbaImage::from_fn(w as u32, h as u32, |x, y| {
         let d = &page.dots[dot(x, y)];
-        let [r, g, b] = d.albedo.map(|c| byte(matsynth::material::to_srgb(c.clamp(0.0, 1.0))));
+        let [r, g, b] = d.albedo.map(|c| byte(mapsynth::material::to_srgb(c.clamp(0.0, 1.0))));
         image::Rgba([r, g, b, byte(d.rough)])
     })
     .save(format!("{name}_color.png"))
@@ -151,45 +151,45 @@ fn main() {
             }
             b
         }
-        "judgement" => matsynth::tomb::judgement(),
-        "west" => matsynth::chamber::west(),
+        "judgement" => mapsynth::tomb::judgement(),
+        "west" => mapsynth::chamber::west(),
         "gate" => {
             // painted for a king, and kept dark and dry
             wall.age = 0.22;
             wall.seed = 11 + value("--number").map_or(0, |n| n.parse::<u32>().expect("0 to 5"));
-            matsynth::passage::stretch(wall.seed as usize - 11)
+            mapsynth::passage::stretch(wall.seed as usize - 11)
         }
         "room-end" | "room-long" | "room-back" | "night" => {
             wall = Wall { age: 0.20, ground: [0.60, 0.36, 0.10], seed: 31 + what.len() as u32, ..wall };
             match what {
-                "room-end" => matsynth::passage::room_end(),
-                "night" => matsynth::passage::night(),
-                _ => matsynth::passage::room_long(what == "room-back"),
+                "room-end" => mapsynth::passage::room_end(),
+                "night" => mapsynth::passage::night(),
+                _ => mapsynth::passage::room_long(what == "room-back"),
             }
         }
         "hall-west" => {
             wall = Wall::granite();
-            matsynth::hall::west()
+            mapsynth::hall::west()
         }
         "ages" | "coming" | "pillar" | "sky" => {
             wall = Wall { seed: 50 + what.len() as u32, ..Wall::granite() };
             match what {
-                "ages" => matsynth::clock::ages(),
-                "coming" => matsynth::clock::coming(),
-                "pillar" => matsynth::clock::pillar(),
-                _ => matsynth::clock::sky(),
+                "ages" => mapsynth::clock::ages(),
+                "coming" => mapsynth::clock::coming(),
+                "pillar" => mapsynth::clock::pillar(),
+                _ => mapsynth::clock::sky(),
             }
         }
         "engine" => {
             wall = Wall::granite();
-            matsynth::lost::engine("we came down the river of stars", "wake it with the seventh tone")
+            mapsynth::lost::engine("we came down the river of stars", "wake it with the seventh tone")
         }
         "letters" => {
             wall = Wall::granite();
             let mut b = Bas::new([1.44, 0.72]);
             for (n, c) in ('a'..='z').chain('0'..='9').enumerate() {
                 b.figure();
-                matsynth::lost::mark(&mut b, c, [0.08 + 0.1165 * (n % 12) as f32, 0.13 + 0.22 * (n / 12) as f32], 0.042);
+                mapsynth::lost::mark(&mut b, c, [0.08 + 0.1165 * (n % 12) as f32, 0.13 + 0.22 * (n / 12) as f32], 0.042);
             }
             b
         }

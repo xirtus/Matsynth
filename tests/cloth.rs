@@ -1,7 +1,7 @@
 //! Cloth keeps its colour from near to far, hides the threads it should hide, and its hairs stay the same cover when thinned.
-use matsynth::cloth::{CLOTHS, Spot, cloth, look};
-use matsynth::rng::Rng;
-use matsynth::strand::{Fuzz, fuzz, ribbons, thin, tuft};
+use mapsynth::cloth::{CLOTHS, Spot, cloth, look};
+use mapsynth::rng::Rng;
+use mapsynth::strand::{Fuzz, fuzz, ribbons, thin, tuft};
 
 /// Mean colour (with the holes left out) over a patch at a pixel width.
 fn mean(name: &str, px: f32) -> [f32; 3] {
@@ -48,7 +48,7 @@ fn a_warp_faced_cloth_hides_its_weft() {
 
 #[test]
 fn thinned_hairs_cover_as_much() {
-    let area = |s: &[matsynth::strand::Strand]| -> f32 { s.iter().map(|h| h.r * h.at.windows(2).map(|w| (0..3).map(|k| (w[1][k] - w[0][k]).powi(2)).sum::<f32>().sqrt()).sum::<f32>()).sum() };
+    let area = |s: &[mapsynth::strand::Strand]| -> f32 { s.iter().map(|h| h.r * h.at.windows(2).map(|w| (0..3).map(|k| (w[1][k] - w[0][k]).powi(2)).sum::<f32>().sqrt()).sum::<f32>()).sum() };
     let full = fuzz(&Fuzz::WOOL, [0.01, 0.01], 3, &|_, _| 0.0);
     let few = thin(&full, 0.25);
     assert!(few.len() * 3 < full.len());
@@ -61,8 +61,8 @@ fn thinned_hairs_cover_as_much() {
 
 #[test]
 fn leather_keeps_its_tone_from_near_to_far() {
-    for (name, c) in matsynth::hide::HIDES {
-        let mean = |px: f32| (0..20_000).map(|i| { let k = i as f32; matsynth::hide::skin(&c, [(k * 0.618).fract(), (k * 0.755).fract(), 0.3], 5, px, 0.0).tone }).sum::<f32>() / 20_000.0;
+    for (name, c) in mapsynth::hide::HIDES {
+        let mean = |px: f32| (0..20_000).map(|i| { let k = i as f32; mapsynth::hide::skin(&c, [(k * 0.618).fract(), (k * 0.755).fract(), 0.3], 5, px, 0.0).tone }).sum::<f32>() / 20_000.0;
         let (near, far) = (mean(0.00004), mean(0.01));
         assert!((near / far - 1.0).abs() < 0.04, "{name}: {near} against {far}");
     }

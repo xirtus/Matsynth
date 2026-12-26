@@ -1,8 +1,8 @@
 //! A carpet on old boards in the light of a window: `carpet_floor OUT.png [--view near] [--size WxH] [--seed N] [DESIGN]`.
-use matsynth::carpet::{Carpet, Design, weave};
-use matsynth::field::par_rows;
-use matsynth::material::to_srgb;
-use matsynth::solid::{At, Matter, look};
+use mapsynth::carpet::{Carpet, Design, weave};
+use mapsynth::field::par_rows;
+use mapsynth::material::to_srgb;
+use mapsynth::solid::{At, Matter, look};
 
 type V = [f32; 3];
 
@@ -91,7 +91,7 @@ fn main() {
                 // through the wool, from just over its highest point
                 let mut t = (eye[2] - 0.030) / -d[2];
                 let foot = field * t / w as f32 / AA as f32;
-                let bare = |p: V| p[0].abs() > 0.5 * c.size[0] + 0.01 || p[1].abs() > 0.5 * c.size[1] + matsynth::carpet::FRINGE + 0.005;
+                let bare = |p: V| p[0].abs() > 0.5 * c.size[0] + 0.01 || p[1].abs() > 0.5 * c.size[1] + mapsynth::carpet::FRINGE + 0.005;
                 let mut last = t;
                 let mut wool = false;
                 while at(t)[2] > 0.0 {

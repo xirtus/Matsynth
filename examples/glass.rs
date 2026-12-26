@@ -1,6 +1,6 @@
 //! Stained glass, seen against the sky: `glass OUT.png NAME [--wide PIXELS]`.
-use matsynth::material::to_srgb;
-use matsynth::scenes;
+use mapsynth::material::to_srgb;
+use mapsynth::scenes;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

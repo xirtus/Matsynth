@@ -7,7 +7,7 @@
 //! different seeds never match.
 //!
 //! ```
-//! use matsynth::solid::{At, Face, Matter, look};
+//! use mapsynth::solid::{At, Face, Matter, look};
 //! let at = At { p: [0.4, 0.02, 0.01], n: [0.0, 0.0, 1.0], half: [1.2, 0.045, 0.019], seed: 7, ..At::default() };
 //! let top = look(Matter::Pine, &at);
 //! let end = look(Matter::Pine, &At { p: [1.2, 0.02, 0.01], n: [1.0, 0.0, 0.0], face: Face::Sawn, ..at });

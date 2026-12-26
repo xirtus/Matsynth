@@ -1,6 +1,6 @@
 //! Carpets flat on: `carpet OUT.png [--size WxL] [--step MM] [--seed N] [DESIGN ...]`.
-use matsynth::carpet::{Design, weave};
-use matsynth::material::to_srgb;
+use mapsynth::carpet::{Design, weave};
+use mapsynth::material::to_srgb;
 
 fn main() {
     let mut args = std::env::args().skip(1);

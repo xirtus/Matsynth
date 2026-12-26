@@ -11,7 +11,7 @@
 //! (density, broken, wet), a groomer and the wind.
 //!
 //! ```
-//! use matsynth::snow::{At, look};
+//! use mapsynth::snow::{At, look};
 //! let powder = look(&At::powder());
 //! let ice = look(&At::ice());
 //! assert!(powder.albedo.iter().all(|c| *c > 0.93));

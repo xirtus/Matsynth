@@ -2,9 +2,9 @@
 //! timed: whole tile, a dug hole, and relighting one 1080p frame's worth of points.
 //! `cargo run --release --features gpu --example horizon_gpu -- [PRESET] [SIZE]`
 //! Exits with an error when the card disagrees with the CPU.
-use matsynth::horizon::{self, Sun};
-use matsynth::horizon_gpu::{HORIZON_SUN_WGSL, HorizonGpu};
-use matsynth::presets;
+use mapsynth::horizon::{self, Sun};
+use mapsynth::horizon_gpu::{HORIZON_SUN_WGSL, HorizonGpu};
+use mapsynth::presets;
 use std::time::Instant;
 use wgpu::util::DeviceExt;
 

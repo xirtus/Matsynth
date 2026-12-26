@@ -1,19 +1,22 @@
-# Matsynth
+# MapSynth
 
 **Photoreal PBR materials grown from math.**
 
+*Formerly Matsynth. Same project, same code, new name: [MatSynth](https://huggingface.co/datasets/gvecchio/MatSynth)
+is also a well-known dataset of PBR materials, and the two have nothing to do with each other.*
+
 A physically modelled synth fakes a piano by simulating the string and the soundboard instead
-of playing back recordings. Matsynth does the same for textures: instead of shipping megabytes
+of playing back recordings. MapSynth does the same for textures: instead of shipping megabytes
 of photo scans, it simulates how a surface *formed* (bark splitting as a trunk widens, leaves
 falling and rotting, rock jointing and weathering) and bakes the result into the same maps a
 scan ships: albedo, OpenGL normal, roughness and height.
 
-![Four materials grown by Matsynth: forest floor, willow bark, rock face, mud and leaves](docs/reports/matsynth/grown_albedo.jpg)
+![Four materials grown by MapSynth: forest floor, willow bark, rock face, mud and leaves](docs/reports/matsynth/grown_albedo.jpg)
 ![Their normal maps](docs/reports/matsynth/grown_normal.jpg)
 
 <sub>Forest floor, willow bark, rock face, mud and leaves. Every pixel above was grown by the simulation; no photo went in.</sub>
 
-| | Photo scans | Matsynth |
+| | Photo scans | MapSynth |
 |---|---|---|
 | Size for these four surfaces | 11.0 MB (1k JPEGs) | **92 KB** of Rust and fitted curves |
 | Resolution | fixed | any (512 to 4k and up), tileable |
@@ -23,17 +26,17 @@ scan ships: albedo, OpenGL normal, roughness and height.
 ## Scan or synth? In the forest you can't tell
 
 The same frame from the [Foreplay](https://github.com/xirtus/Foreplay) engine's Flora forest,
-rendered once with Poly Haven scans and once with Matsynth materials grown at startup. Only the
+rendered once with Poly Haven scans and once with MapSynth materials grown at startup. Only the
 ground, rock and bark textures change.
 
-| Poly Haven scans | Matsynth |
+| Poly Haven scans | MapSynth |
 |---|---|
-| ![Glade with scans](docs/reports/matsynth/bench_glade_scan.jpg) | ![Glade with Matsynth](docs/reports/matsynth/bench_glade_synth.jpg) |
-| ![Forest floor close-up with scans](docs/reports/matsynth/bench_floor_scan.jpg) | ![Forest floor close-up with Matsynth](docs/reports/matsynth/bench_floor_synth.jpg) |
+| ![Glade with scans](docs/reports/matsynth/bench_glade_scan.jpg) | ![Glade with MapSynth](docs/reports/matsynth/bench_glade_synth.jpg) |
+| ![Forest floor close-up with scans](docs/reports/matsynth/bench_floor_scan.jpg) | ![Forest floor close-up with MapSynth](docs/reports/matsynth/bench_floor_synth.jpg) |
 
 ## Side by side with the scans
 
-Each sheet: **left the photo scan, right Matsynth**. Top row lit by the same low sun using each
+Each sheet: **left the photo scan, right MapSynth**. Top row lit by the same low sun using each
 side's own normal and roughness maps, middle row albedo, bottom row normal map.
 
 | Willow bark | Rock face |
@@ -42,7 +45,7 @@ side's own normal and roughness maps, middle row albedo, bottom row normal map.
 | **Forest floor** | **Mud and leaves** |
 | ![Forest floor: scan left, synth right](docs/reports/matsynth/ab_forest_floor.jpg) | ![Mud and leaves: scan left, synth right](docs/reports/matsynth/ab_mud_leaves.jpg) |
 
-How close each one is, measured by `matsynth ab` (round 1; lower distance is closer, under
+How close each one is, measured by `mapsynth ab` (round 1; lower distance is closer, under
 about 2 dB the spectra are close):
 
 | Material | Grows | Mean colour scan / synth | Brightness-spectrum distance |
@@ -79,16 +82,19 @@ As a library:
 
 ```toml
 [dependencies]
-matsynth = { git = "https://github.com/xirtus/Matsynth" }
+mapsynth = { git = "https://github.com/xirtus/Matsynth" }
 ```
+
+Code written for `matsynth` keeps working: `matsynth = { package = "mapsynth", git = "..." }`. Presets
+that begin with `matsynth 1` still load.
 
 ```rust
 // Grow a 1024² rock face with its fitted tone curve; deterministic per seed, tileable.
-let rock = matsynth::grow("rock_face", 1024, 7).unwrap();
+let rock = mapsynth::grow("rock_face", 1024, 7).unwrap();
 rock.write(std::path::Path::new("out"), "rock_face_04")?;
 
 // Or the four surfaces Flora samples, as RGBA8 (albedo + roughness, normal) pairs.
-let layers = matsynth::flora_layers(1024, 7);
+let layers = mapsynth::flora_layers(1024, 7);
 ```
 
 ## The preset library
@@ -97,7 +103,7 @@ let layers = matsynth::flora_layers(1024, 7);
 35 rock faces and cliffs, 35 grounds (litter, mud, grass, gravel, sand). A preset is a small
 text file: which engine grows it, its shape numbers, a patina layer and the fitted tone
 curves. All of them together weigh a few hundred kilobytes; the same scans at 1k are hundreds
-of megabytes. They are compiled in, so `matsynth::presets::get("pine_bark")` needs no files.
+of megabytes. They are compiled in, so `mapsynth::presets::get("pine_bark")` needs no files.
 
 ```sh
 cargo run --release -- list                                   # every preset with its scores
@@ -131,7 +137,7 @@ growth rings, stones or flakes, and no two pieces match. Nothing is stored: no m
 ![Sixteen of the materials: 30 cm of the good side, the broken end, and the good side after a fire](docs/solid/house.jpg)
 
 ```rust
-use matsynth::solid::{At, Face, Matter, look};
+use mapsynth::solid::{At, Face, Matter, look};
 // p and n in the piece's own metres: x along the grain, z through it, origin in the middle
 let l = look(Matter::Pine, &At { p, n, half, seed, px, face: Face::Broken, burn: 0.4, ..At::default() });
 // l.albedo (linear), l.normal, l.rough, l.height (m), l.metal
@@ -156,7 +162,7 @@ with roots, subsoil, the rock below. Six soils: forest, loam, garden bed, clay, 
 ![Forest, loam and clay: overgrown to trodden, a puddle drying out, a trench wall, loose spoil](docs/solid/earth.jpg)
 
 ```rust
-use matsynth::earth::{Earth, Here, look};
+use mapsynth::earth::{Earth, Here, look};
 let l = look(Earth::Clay, &Here { p, n, deep, px, loose, sat, film, wear, cover });
 ```
 
@@ -176,7 +182,7 @@ ribs, lumps) is by eye.
 ![Powder, wind pack, groomed, slush; lumps, a thin layer over rock, light inside a cut, ice](docs/solid/snow.jpg)
 
 ```rust
-use matsynth::snow::{At, look};
+use mapsynth::snow::{At, look};
 let l = look(&At { p, n, px, broken: 0.6, ..At::powder() });
 ```
 
@@ -196,7 +202,7 @@ field that shakes. Nothing is tiled or stretched, and no two seeds are alike.
 ![Pale plaster with vines and birds, and the night sky](docs/mural/vine-night.jpg)
 
 ```rust
-use matsynth::mural::{Style, Web, grow};
+use mapsynth::mural::{Style, Web, grow};
 let painting = grow(&Web { edge, root, heart, seed, note }, Style::Gilded); // strokes, ~10 ms
 let page = painting.paint(0.004); // texels: colour, roughness, gold, relief
 ```
@@ -215,7 +221,7 @@ roses, running vine. The relief is centimetres deep, so displace geometry with i
 ![A carved wall: window, shafts, vines and net](docs/carve/wall.jpg)
 
 ```rust
-use matsynth::carve::{Band, Field, Ornament};
+use mapsynth::carve::{Band, Field, Ornament};
 let stone = Field { edge, seed }.cut(Ornament::Net, 0.004); // height, colour, openness per texel
 let frieze = Band::Balls.cut(0.14, 3.0, seed, 0.004); // 14 cm wide, 3 m long
 ```
@@ -267,7 +273,7 @@ pale along its edges, and keeps the mark of a hand. `PILES` has silk velvet, moh
 carpet, and silk thread lying flat, which gives damask its turn from light to dark.
 
 ```rust
-use matsynth::pile::{glance, pile, stand};
+use mapsynth::pile::{glance, pile, stand};
 let c = pile("silk velvet").unwrap();
 let s = stand(&c, p, n, brush, seed, px); // way the fibres point, tone, height
 let out = glance(&c, dye.map(|d| d * s.tone), s.way, n, to_eye, to_light); // times the light
@@ -295,7 +301,7 @@ lots that drift, worn paths and a fringe.
 ![A Persian medallion carpet in window light](docs/carpet/floor.jpg)
 
 ```rust
-use matsynth::carpet::{Design, weave};
+use mapsynth::carpet::{Design, weave};
 let carpet = weave(Design::Medallion, [1.7, 2.6], seed); // 1.2 million knots, ~0.1 s
 let wool = carpet.look([x, y], px); // colour, roughness, height, cover
 let page = carpet.page(0.002); // or all of it as texels
@@ -323,8 +329,8 @@ largest down, on a ground of stars and crosses. Wide panels hang high, so their 
 ![A ceiling panel in blue and ruby, and the pale one](docs/sketch/angels.jpg)
 
 ```rust
-use matsynth::ceiling::{Ground, compose};
-let window = matsynth::scenes::nativity(1).glaze(3.6, 0.002); // metres wide, metres to the texel
+use mapsynth::ceiling::{Ground, compose};
+let window = mapsynth::scenes::nativity(1).glaze(3.6, 0.002); // metres wide, metres to the texel
 let vault = compose(&web, Ground::Night).paint(0.01);         // `web` as for the murals
 ```
 
@@ -347,7 +353,7 @@ The people above are Foreplay's own, posed and draped by its `foreplay-tableau` 
 `script.rs` writes the captions: black letter from strokes of a broad pen, and Roman numerals.
 
 ```rust
-use matsynth::cartoon::{Cartoon, Glass, Mark};
+use mapsynth::cartoon::{Cartoon, Glass, Mark};
 let window = Cartoon { size, marks, glass: vec![Glass::default(), ruby], step: 0.0003, bars: vec![0.48], lead: 0.0065 }.leaded();
 ```
 
@@ -406,7 +412,7 @@ atlas, so a cheap shader looks close to a path tracer while the sun still moves:
   sun-time and cover maps. Meshes come from OBJ files or `mesh.rs` (boulder, trunk, ground).
 
 ```sh
-cargo run --release --bin matsynth_object -- --out out/ [--size 1024] [--spp 512] [--obj rock.obj]
+cargo run --release --bin mapsynth_object -- --out out/ [--size 1024] [--spp 512] [--obj rock.obj]
 ```
 
 It renders each scene three ways (plain tiled, baked, reference path tracer) and writes
@@ -415,12 +421,12 @@ luminance RMSE and timings to `results_raw.md`.
 ## Events: regrow the touched patch
 
 `events.rs` turns a grown ground into a living surface. A game sends what happened (tyre slid,
-boot stepped, splash, rain, dig) and Matsynth changes the soil state physically (Bekker
+boot stepped, splash, rain, dig) and MapSynth changes the soil state physically (Bekker
 sinkage, ruts whose berms hold the rut's volume, compaction, water storage and runoff,
 drying, grass recovery, slumping), then re-bakes only the touched 32-texel tiles:
 
 ```rust
-use matsynth::events::{Event, Surface};
+use mapsynth::events::{Event, Surface};
 let mut s = Surface::new("park_dirt", 1024).unwrap();
 s.apply(&Event::TyreSlide { path: vec![[0.2, 1.0], [2.8, 1.4]], width: 0.2, load: 3500.0, slip: 0.6 });
 s.advance(3.0 * 3600.0);
@@ -429,7 +435,7 @@ for r in s.bake() {
 }
 ```
 
-`cargo run --release --bin matsynth_events -- --out DIR` runs a scripted demo (car, walker,
+`cargo run --release --bin mapsynth_events -- --out DIR` runs a scripted demo (car, walker,
 splash, rain, a day of drying) and writes lit renders and timings.
 
 ## How it works
@@ -460,7 +466,7 @@ Each of these does one thing well. They were made to work together, and they mee
 | **[Flora](https://github.com/xirtus/flora)** | Trees, plants and forests | Where both can hide |
 | **[Instinct](https://github.com/xirtus/instinct)** | How bodies move: walking, swimming, flying, faces | Moves people and animals |
 | **[Eris](https://github.com/xirtus/eris)** | What people and animals want, and what they decide to do | Makes a lion hunt |
-| **[Matsynth](https://github.com/xirtus/Matsynth)** | Materials grown from math, no photo textures | You are here |
+| **[MapSynth](https://github.com/xirtus/Matsynth)** | Materials grown from math, no photo textures | You are here |
 | **[Tessera](https://github.com/xirtus/Tessera)** | A million small things, each at the detail you can see | Moss, leaves, stones |
 | **[Iguazu](https://github.com/xirtus/iguazu)** | Particles that touch the world and stay where they land | Dust, spray, sparks |
 | **[Neptune](https://github.com/xirtus/neptune)** | Water: oceans, rivers and waterfalls | Something to swim in |
@@ -471,7 +477,7 @@ If you want materials, you are in the right place. If you want a world made of t
 
 ## Credits and licence
 
-Matsynth is licensed under the [Mozilla Public License 2.0](LICENSE). It started as the
+MapSynth is licensed under the [Mozilla Public License 2.0](LICENSE). It started as the
 `foreplay-matsynth` crate in [Foreplay](https://github.com/xirtus/Foreplay), which uses it for
 its Flora forests.
 

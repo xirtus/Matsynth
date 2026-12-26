@@ -1,9 +1,9 @@
 [package]
-name = "matsynth"
-description = "Matsynth: photoreal PBR materials grown by simulating how they form (bark, forest floor, rock, mud), A/B-judged against photo scans"
+name = "mapsynth"
+description = "MapSynth: photoreal PBR materials grown by simulating how they form (bark, forest floor, rock, mud), A/B-judged against photo scans"
 version = "0.1.0"
 edition = "2024"
-default-run = "matsynth"
+default-run = "mapsynth"
 rust-version = "1.95"
 license = "MPL-2.0"
 repository = "https://github.com/xirtus/Matsynth"
@@ -33,12 +33,12 @@ name = "trace_view"
 required-features = ["gpu"]
 
 [[bin]]
-name = "matsynth"
-path = "src/bin/matsynth.rs"
+name = "mapsynth"
+path = "src/bin/mapsynth.rs"
 
 [[bin]]
-name = "matsynth_object"
-path = "src/bin/matsynth_object.rs"
+name = "mapsynth_object"
+path = "src/bin/mapsynth_object.rs"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

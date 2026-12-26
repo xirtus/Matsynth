@@ -1,9 +1,9 @@
 //! A painted vault seen from the floor: `vault OUT.png [--style NAME] [--view wall] [--size WxH] [--step MM]`.
 //! Two pointed tunnels cross in every bay, and each of the eight panels has a painting of its own.
-use matsynth::carve::Relief;
-use matsynth::field::par_rows;
-use matsynth::material::to_srgb;
-use matsynth::mural::{Page, Style, Web, grow};
+use mapsynth::carve::Relief;
+use mapsynth::field::par_rows;
+use mapsynth::material::to_srgb;
+use mapsynth::mural::{Page, Style, Web, grow};
 
 mod church;
 

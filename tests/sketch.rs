@@ -1,7 +1,7 @@
 //! Drawings as leaded glass and as ceilings: whole, leaded where pieces meet, the same each time.
-use matsynth::ceiling::{Ground, compose};
-use matsynth::mural::{Dot, Page, Web};
-use matsynth::sketch::{Sketch, hue, path};
+use mapsynth::ceiling::{Ground, compose};
+use mapsynth::mural::{Dot, Page, Web};
+use mapsynth::sketch::{Sketch, hue, path};
 
 /// A panel between a wall rib and a diagonal rib.
 fn panel(seed: u32, wide: f32, high: f32) -> Web {
@@ -46,7 +46,7 @@ fn lead_runs_where_two_pieces_meet() {
 
 #[test]
 fn the_nativity_is_glass_in_every_light() {
-    let s = matsynth::scenes::nativity(1);
+    let s = mapsynth::scenes::nativity(1);
     let p = s.glaze(s.size[0] / 100.0, 0.006);
     let [w, h] = p.size;
     for (n, mid) in [41.0f32, 134.0, 226.0, 319.0].into_iter().enumerate() {

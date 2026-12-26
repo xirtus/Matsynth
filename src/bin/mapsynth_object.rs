@@ -1,23 +1,23 @@
-//! Matsynth object bake demo: grow a material over a whole object, bake sky visibility, bent
+//! MapSynth object bake demo: grow a material over a whole object, bake sky visibility, bent
 //! normals, bounce and weathering into its atlas, and judge the cheap shader against a path
 //! tracer.
 //!
-//! `matsynth_object [--out DIR] [--size 1024] [--ground 1024] [--rays 64] [--spp 128]
+//! `mapsynth_object [--out DIR] [--size 1024] [--ground 1024] [--rays 64] [--spp 128]
 //!                  [--w 640] [--h 480] [--scenes boulder,trunk] [--obj FILE.obj]`
 //!
 //! For each scene it renders, from one fixed camera, under one sun and sky:
 //! (a) the plain tiled material with no occlusion (no shadows, no AO);
-//! (b) the Matsynth bake: visibility + bent-normal + bounce shading, grown weathering;
+//! (b) the MapSynth bake: visibility + bent-normal + bounce shading, grown weathering;
 //! (c) a reference multi-bounce path tracer with the plain material;
 //! plus (b) with the plain material (to judge the lighting alone), (c) with the weathered
 //! material, and (a)/(b) with an exact sun shadow (what a shadow map adds). It reports
 //! per-pixel luminance RMSE against the path tracer, and timings, in `results.md`.
-use matsynth::bvh::Ray;
-use matsynth::light::{self, BakedTexel, Sky};
-use matsynth::material::to_srgb;
-use matsynth::mesh::{self, v3, Mesh, V3};
-use matsynth::object::{self, sample_map, sample_sun, Baked, Scene, SunPath, Surface, SurfPt, TermParams, Terms, Weathering};
-use matsynth::rng::Rng;
+use mapsynth::bvh::Ray;
+use mapsynth::light::{self, BakedTexel, Sky};
+use mapsynth::material::to_srgb;
+use mapsynth::mesh::{self, v3, Mesh, V3};
+use mapsynth::object::{self, sample_map, sample_sun, Baked, Scene, SunPath, Surface, SurfPt, TermParams, Terms, Weathering};
+use mapsynth::rng::Rng;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -50,7 +50,7 @@ type Img = Vec<V3>;
 
 fn par_pixels(w: usize, h: usize, f: impl Fn(usize, usize) -> V3 + Sync) -> Img {
     let mut img = vec![V3::default(); w * h];
-    matsynth::field::par_rows(&mut img, w, |y, row| {
+    mapsynth::field::par_rows(&mut img, w, |y, row| {
         for (x, p) in row.iter_mut().enumerate() {
             *p = f(x, y);
         }
@@ -136,7 +136,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
     let num = |k: &str, d: usize| get(k).and_then(|s| s.parse().ok()).unwrap_or(d);
-    let out = PathBuf::from(get("--out").unwrap_or_else(|| "matsynth-object".into()));
+    let out = PathBuf::from(get("--out").unwrap_or_else(|| "mapsynth-object".into()));
     let size = num("--size", 1024);
     let gsize = num("--ground", 1024);
     let rays = num("--rays", 64) as u32;
@@ -146,7 +146,7 @@ fn main() {
     std::fs::create_dir_all(&out).expect("out dir");
     let threads = std::thread::available_parallelism().map(|c| c.get()).unwrap_or(1);
     let mut md = String::new();
-    let _ = writeln!(md, "# Matsynth object bake: results\n");
+    let _ = writeln!(md, "# MapSynth object bake: results\n");
     let _ = writeln!(md, "Atlas {size}^2 (ground {gsize}^2), {rays} sky rays/texel, renders {w}x{h}, path tracer {spp} spp (max 6 bounces), {threads} threads.\n");
     let mut table = String::from("| scene | render | RMSE lum (rel., per px) | RMSE lum (display 0..1) | RMSE lum (rel., 4x4 blocks) | time |\n|---|---|---|---|---|---|\n");
     let mut timing = String::new();
@@ -191,7 +191,7 @@ fn main() {
     }
 
     let t0 = Instant::now();
-    let ground_mat = matsynth::presets::get("forrest_ground_01").expect("ground preset").grow(1024);
+    let ground_mat = mapsynth::presets::get("forrest_ground_01").expect("ground preset").grow(1024);
     let ground_surf = Surface::new(&ground_mat);
     let t_ground_mat = t0.elapsed().as_secs_f32();
 
@@ -199,7 +199,7 @@ fn main() {
         let name = d.name;
         println!("== {name}: {} triangles", d.object.tri_count());
         let t = Instant::now();
-        let mat = matsynth::presets::get(d.surf).expect("preset").grow(1024);
+        let mat = mapsynth::presets::get(d.surf).expect("preset").grow(1024);
         let surf = Surface::new(&mat);
         let t_mat = t.elapsed().as_secs_f32();
         let t = Instant::now();
@@ -251,7 +251,7 @@ fn main() {
         let sky = sky_for(path.dir(dec, ha));
         let gb: Vec<Option<SurfPt>> = {
             let mut g = vec![None; w * h];
-            matsynth::field::par_rows(&mut g, w, |y, row| {
+            mapsynth::field::par_rows(&mut g, w, |y, row| {
                 for (x, p) in row.iter_mut().enumerate() {
                     *p = scene.trace(&d.cam.ray(x as f32 + 0.5, y as f32 + 0.5, w, h), 1e4);
                 }
@@ -346,7 +346,7 @@ fn main() {
             let mat = |sp: &SurfPt| -> (V3, V3) { surface(&grown, set.is_some(), sp) };
             let mut halves = (vec![V3::default(); w * h], vec![V3::default(); w * h]);
             for (hi, img) in [&mut halves.0, &mut halves.1].into_iter().enumerate() {
-                matsynth::field::par_rows(img, w, |y, row| {
+                mapsynth::field::par_rows(img, w, |y, row| {
                     for (x, p) in row.iter_mut().enumerate() {
                         let mut rng = Rng::new(((y * w + x) as u64) << 1 | hi as u64);
                         let r = d.cam.ray(x as f32 + 0.5, y as f32 + 0.5, w, h);

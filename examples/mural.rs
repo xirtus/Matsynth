@@ -1,7 +1,7 @@
 //! Flat sheets of the painted vault panels: `mural OUT.png [--step MM] [--seed N] [STYLE ...]`.
-use matsynth::ceiling::{Ground, compose};
-use matsynth::material::to_srgb;
-use matsynth::mural::{Style, Web, grow};
+use mapsynth::ceiling::{Ground, compose};
+use mapsynth::material::to_srgb;
+use mapsynth::mural::{Style, Web, grow};
 
 /// A quarter-bay panel of a pointed vault laid flat: the wall arch on the left, the diagonal rib
 /// on the right, the ridge on top.

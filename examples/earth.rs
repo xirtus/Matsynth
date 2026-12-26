@@ -1,8 +1,8 @@
 //! Swatches of the ground: `earth OUT.png [--wide M] [SOIL ...]`. A row for each, 70 cm wide unless told: overgrown on
 //! the left to trodden bare on the right; the same drying from a puddle to dust; a trench wall
 //! 70 cm deep; loose spoil.
-use matsynth::earth::{Earth, Here, look};
-use matsynth::field::par_rows;
+use mapsynth::earth::{Earth, Here, look};
+use mapsynth::field::par_rows;
 
 const N: usize = 480;
 
@@ -43,7 +43,7 @@ fn main() {
                     sum[k] += 0.25 * (l.albedo[k] * (2.6 * nl + 0.75) + shine * [0.8, 0.9, 1.0][k]);
                 }
             }
-            *o = sum.map(|v| (matsynth::material::to_srgb(v) * 255.0 + 0.5) as u8);
+            *o = sum.map(|v| (mapsynth::material::to_srgb(v) * 255.0 + 0.5) as u8);
         }
     });
     image::RgbImage::from_fn(w as u32, h as u32, |x, y| image::Rgb(px[y as usize * w + x as usize])).save(&out).expect("save");

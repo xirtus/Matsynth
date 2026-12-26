@@ -1,4 +1,4 @@
-//! Object baking: grow a Matsynth material over a whole object, using the object's shape, and
+//! Object baking: grow a MapSynth material over a whole object, using the object's shape, and
 //! bake lighting-like terms into its textures so a cheap shader looks ray-traced.
 //!
 //! Old games baked light maps: light was traced once, offline, and stored per texel. That
@@ -651,7 +651,7 @@ pub fn terms(scene: &Scene, obj: usize, p: &TermParams) -> Terms {
 // ---------------------------------------------------------------------------------------------
 // Triplanar material.
 
-/// A grown Matsynth material ready to be wrapped around any object by triplanar projection:
+/// A grown MapSynth material ready to be wrapped around any object by triplanar projection:
 /// the tile is projected along x, y and z and blended by how squarely the surface faces each
 /// axis, so no UVs are needed and the material's real-world scale is kept everywhere.
 #[derive(Debug, Clone)]

@@ -1,9 +1,9 @@
 //! Object baking: the BVH agrees with brute force, OBJ round-trips, and baked sky visibility
 //! matches geometry we can solve by hand.
-use matsynth::bvh::{Bvh, Ray};
-use matsynth::mesh::{self, v3, Mesh};
-use matsynth::object::{self, Scene, TermParams};
-use matsynth::rng::Rng;
+use mapsynth::bvh::{Bvh, Ray};
+use mapsynth::mesh::{self, v3, Mesh};
+use mapsynth::object::{self, Scene, TermParams};
+use mapsynth::rng::Rng;
 
 #[test]
 fn bvh_matches_brute_force() {
@@ -117,7 +117,7 @@ fn sphere_sky_visibility() {
 /// baked season rows and hour samples), apart from a thin band at shadow edges.
 #[test]
 fn sun_time_map_matches_shadow_rays() {
-    use matsynth::object::{sample_sun, SunPath};
+    use mapsynth::object::{sample_sun, SunPath};
     let mut s = mesh::icosphere(3);
     for p in s.pos.iter_mut() {
         *p = *p * 0.5;

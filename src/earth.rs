@@ -7,7 +7,7 @@
 //! Foreplay's shared ground map: loose soil, water, wear and living cover.
 //!
 //! ```
-//! use matsynth::earth::{Earth, Here, look};
+//! use mapsynth::earth::{Earth, Here, look};
 //! let lawn = look(Earth::Loam, &Here { p: [3.0, 0.0, 1.0], cover: 0.0, ..Here::default() });
 //! let trench = look(Earth::Loam, &Here { p: [3.0, -0.9, 1.0], n: [1.0, 0.0, 0.0], deep: 0.9, ..Here::default() });
 //! assert!(trench.albedo[0] > lawn.albedo[0]); // pale subsoil at the bottom
