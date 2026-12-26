@@ -15,10 +15,20 @@ fn templates_round_trip() {
 
 #[test]
 fn shipped_presets_grow() {
-    let names: Vec<&str> = presets::names().collect();
-    assert_eq!(presets::all().len(), names.len(), "every shipped preset parses");
-    for p in presets::all().iter().take(6) {
+    let shipped = presets::all();
+    assert!(!shipped.is_empty(), "no presets were embedded");
+    assert_eq!(shipped.len(), presets::names().count(), "every shipped preset parses");
+    for p in shipped {
+        let name = &p.name;
         let m = p.grow(64);
-        assert!(m.albedo.iter().all(|c| c.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v))), "{} albedo", p.name);
+        assert!(m.size_m.is_finite() && m.size_m > 0.0, "{name} width");
+        assert_eq!(m.albedo.len(), 64 * 64, "{name}");
+        assert_eq!(m.rough.d.len(), m.albedo.len(), "{name}");
+        assert_eq!(m.height.d.len(), m.albedo.len(), "{name}");
+        assert!(m.albedo.iter().flatten().all(|v| (0.0..=1.0).contains(v)), "{name} albedo");
+        for &r in &m.rough.d {
+            assert!((0.0..=1.0).contains(&r), "{name} roughness {r}");
+        }
+        assert!(m.height.d.iter().all(|v| v.is_finite()), "{name} height");
     }
 }
