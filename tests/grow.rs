@@ -43,3 +43,40 @@ fn materials_and_presets_tile_across_y() {
         assert!(seam < 2.5 * inner + 1e-6, "preset {name} tiles across y (seam {seam}, inner {inner})");
     }
 }
+
+#[test]
+fn flora_and_live_surfaces_upload_the_same_layers() {
+    use matsynth::{events::{Rect, Surface}, flora_layers, ground::Top};
+
+    let n = 64;
+    let tile = Rect { x: 0, y: 0, w: n, h: n };
+    let names = ["forest_floor", "bark", "rock_face", "mud_leaves"];
+    let layers = flora_layers(n, 7);
+    assert_eq!(layers.len(), names.len());
+    for (name, (colour, normal)) in names.into_iter().zip(layers) {
+        let base = grow(name, n, 7).unwrap();
+        let s = Surface::from_material(base, vec![Top::Soil; n * n]);
+        let (c, v) = s.rgba8(tile);
+        assert!(c == colour, "{name} albedo or roughness");
+        assert!(v == normal, "{name} GL normals");
+    }
+}
+
+#[test]
+fn reference_light_uses_gl_normals_and_roughness() {
+    use matsynth::{ab::Layers, field::Field};
+
+    // The A/B sun comes from the upper left. The last pair faces the
+    // halfway vector between that sun and the camera, catching its highlight.
+    let highlight = [-0.3265, 0.3265, 0.8870];
+    let mut layers = Layers {
+        n: 2,
+        albedo: vec![[0.15; 3]; 4],
+        normal: vec![[-0.48, 0.64, 0.60], [0.48, -0.64, 0.60], highlight, highlight],
+        rough: Field::new(2, 0.9),
+    };
+    layers.rough.d[2] = 0.3;
+    let lit = layers.lit();
+    assert!(lit[0][0] > lit[1][0], "slope facing the sun should be brighter");
+    assert!(lit[2][0] > lit[3][0], "smoother surface should have a stronger highlight");
+}

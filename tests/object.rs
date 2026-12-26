@@ -153,3 +153,69 @@ fn sun_time_map_matches_shadow_rays() {
         }
     }
 }
+
+/// Hold the sample positions and surface fixed while changing only exposure and wear.
+#[test]
+fn weathering_respects_shade_runoff_and_worn_edges() {
+    let scene = Scene::new(vec![mesh::ground(2.0, 2)]);
+    let mut t = object::terms(&scene, 0, &TermParams { n: 8, rays: 8, thick_rays: 4, ..Default::default() });
+    let surf = object::Surface::new(&matsynth::presets::get("rock_wall_08").unwrap().grow(64));
+    let rock = object::Weathering::rock(7);
+    t.sun.fill(1.0);
+    t.flow.fill(0.0);
+    let dry = object::weather(&t, &surf, Some(&rock));
+    t.sun.fill(0.0);
+    let shaded = object::weather(&t, &surf, Some(&rock));
+    t.flow.fill(1.0);
+    let wet = object::weather(&t, &surf, Some(&rock));
+    assert!(wet.cover.moss.iter().any(|&v| v > 0.0));
+    for (i, &shade) in shaded.cover.damp.iter().enumerate() {
+        assert!(dry.cover.damp[i] < shade && shade < wet.cover.damp[i], "damp at {i}");
+    }
+    assert_ne!(wet.albedo, dry.albedo);
+
+    // The same damp ridge loses its moss on rock, but bark has edge wear disabled.
+    t.curv.fill(2.0 * rock.edge_curv);
+    t.thick.fill(0.01);
+    let ridge = object::weather(&t, &surf, Some(&rock));
+    let bark = object::weather(&t, &surf, Some(&object::Weathering::bark(7)));
+    assert!(ridge.cover.wear.iter().all(|&v| v == 1.0));
+    assert!(ridge.cover.moss.iter().all(|&v| v == 0.0));
+    assert!(bark.cover.wear.iter().all(|&v| v == 0.0));
+    assert!(bark.cover.moss.iter().any(|&v| v > 0.0));
+}
+
+/// A large downward facing ceiling fills the upper hemisphere of a small floor.
+#[test]
+fn bounce_samples_the_occluder_and_ignores_its_back_face() {
+    let mut ceiling = mesh::ground(100.0, 4);
+    for p in &mut ceiling.pos {
+        p.y = 1.0;
+    }
+    let surf = object::Surface::new(&matsynth::presets::get("park_dirt").unwrap().grow(64));
+    let paint = v3(0.25, 0.5, 0.75);
+    for facing in [false, true] {
+        if facing {
+            for tri in &mut ceiling.tris {
+                tri.swap(1, 2);
+            }
+            ceiling.nrm.fill(v3(0.0, -1.0, 0.0));
+        }
+        let scene = Scene::new(vec![mesh::ground(1.0, 2), ceiling.clone()]);
+        let t = object::terms(&scene, 0, &TermParams { n: 8, rays: 8, thick_rays: 4, ..Default::default() });
+        let mut b = object::weather(&t, &surf, None);
+        object::bake_bounce(&scene, 0, &t, &mut b, 16, &|p| {
+            assert!(facing, "back faces must not sample the material");
+            assert_eq!(p.obj, 1);
+            (paint, 0.25, 0.5)
+        });
+        assert_eq!(b.occ_albedo.len(), 8 * 8);
+        for i in 0..b.occ_albedo.len() {
+            let up = if facing { -1.0 } else { 1.0 };
+            assert!((b.occ_n[i].y - up).abs() < 1e-5, "missed the ceiling at {i}");
+            assert_eq!(b.occ_albedo[i], if facing { paint } else { Default::default() });
+            assert_eq!(b.occ_vis[i], if facing { 0.25 } else { 0.0 });
+            assert_eq!(b.occ_sun[i], if facing { 0.5 } else { 0.0 });
+        }
+    }
+}

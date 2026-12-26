@@ -76,3 +76,28 @@ fn fire_and_water_darken() {
         assert!(sum(m, 0.0, 1.0) <= dry * 1.0001, "{} gets paler when wet", m.name());
     }
 }
+
+/// The same cut through a piece exposes matching grain or aggregate on both fragments.
+/// A fracture has more relief than a saw cut through those same points.
+#[test]
+fn opposite_faces_share_the_interior_of_the_piece() {
+    for m in [Matter::Pine, Matter::Brick, Matter::Concrete] {
+        let mut r = Rng::new(9);
+        let mut heights = [Vec::new(), Vec::new()];
+        for _ in 0..128 {
+            let mut point = at(&mut r, 17, 0.0002);
+            point.p[2] = 0.0;
+            for (samples, face) in heights.iter_mut().zip([Face::Sawn, Face::Broken]) {
+                let a = look(m, &At { face, ..point });
+                let b = look(m, &At { face, n: [0.0, 0.0, -1.0], ..point });
+                assert_eq!(a.albedo, b.albedo, "{m:?} {face:?}");
+                assert_eq!(a.height, b.height, "{m:?} {face:?}");
+                assert!(a.normal[2] > 0.0 && b.normal[2] < 0.0);
+                samples.push(a.height);
+            }
+        }
+        // Differences between samples ignore any constant offset of the cut.
+        let [sawn, broken] = heights.map(|h| h.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f32>());
+        assert!(broken > sawn, "{m:?} broken {broken}, sawn {sawn}");
+    }
+}

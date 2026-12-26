@@ -162,3 +162,86 @@ fn grass_recovers_and_water_dries() {
     assert!(wet(&s) < w0, "soil dries");
     assert!(mudwet(&s) < 0.05 * m0, "mud coat dries");
 }
+
+fn bare_soil(n: usize) -> Surface {
+    use matsynth::{field::Field, ground::Top, material::Material};
+
+    let base = Material {
+        n,
+        size_m: 2.0,
+        albedo: vec![[0.25, 0.12, 0.04]; n * n],
+        height: Field::new(n, 0.0),
+        rough: Field::new(n, 0.8),
+    };
+    Surface::from_material(base, vec![Top::Soil; n * n])
+}
+
+#[test]
+fn corner_uploads_match_a_full_bake() {
+    // Partial tiles at the right and bottom expose row-stride and wrapping errors.
+    let n = 79;
+    let mut s = bare_soil(n);
+    s.apply(&Event::Footstep { pos: [0.0, 0.0], heading: 0.0, size: 0.28, weight: 75.0 });
+    s.apply(&Event::Splash { pos: [0.05, 0.02], radius: 0.08, water: 2.0, mud: 0.4 });
+    let mut full = s.clone();
+    full.mark_all();
+    full.bake();
+    let normals = full.material().normals();
+
+    let pending = s.dirty_rects();
+    let rects = s.bake();
+    assert_eq!(rects, pending);
+    assert!(snapshot(&s) == snapshot(&full), "corner bake missed changed texels");
+    assert!(s.bake().is_empty(), "a second bake should require no uploads");
+    assert!(rects.iter().map(Rect::area).sum::<usize>() < n * n);
+    for x in [0, n - 1] {
+        for y in [0, n - 1] {
+            assert!(rects.iter().any(|r| r.contains(x, y)), "missing corner ({x}, {y})");
+        }
+    }
+    let byte = |v: f32| (v * 255.0 + 0.5) as u8;
+    for r in rects {
+        let (color, normal) = s.rgba8(r);
+        let height = s.height_rect(r);
+        assert_eq!((color.len(), normal.len(), height.len()), (4 * r.area(), 4 * r.area(), r.area()));
+        for (j, &h) in height.iter().enumerate() {
+            let i = (r.y + j / r.w) * n + r.x + j % r.w;
+            let [red, green, blue] = full.albedo()[i].map(matsynth::material::to_srgb).map(byte);
+            let [x, y, z] = normals[i].map(|v| byte(v * 0.5 + 0.5));
+            assert_eq!(&color[4 * j..4 * j + 4], &[red, green, blue, byte(full.rough()[i])]);
+            assert_eq!(&normal[4 * j..4 * j + 4], &[x, y, z, 255]);
+            assert_eq!(h, full.height()[i]);
+        }
+    }
+}
+
+#[test]
+fn repeated_steps_compact_the_soil_and_sink_less() {
+    let mut s = bare_soil(65);
+    let center = s.height().len() / 2;
+    let step = Event::Footstep { pos: [1.0, 1.0], heading: 0.0, size: 0.28, weight: 75.0 };
+    s.apply(&step);
+    let first = -s.state().dz[center];
+    let compact = s.state().compact[center];
+    s.apply(&step);
+    let second = -s.state().dz[center] - first;
+    assert!(0.0 < second && second < first, "first {first}, second {second}");
+    let after = s.state().compact[center];
+    assert!(0.0 < compact && compact < after && after <= 1.0);
+    s.advance(12.0 * 3600.0);
+    assert_eq!(s.state().compact[center], after, "compaction persists through recovery");
+}
+
+#[test]
+fn light_rain_darkens_and_smooths_then_dries_off() {
+    let mut s = bare_soil(33);
+    let dry = snapshot(&s);
+    s.apply(&Event::Rain { mm: 1.0 });
+    s.bake();
+    assert!(s.albedo()[0][0] < dry.0[0][0]);
+    assert!(s.rough()[0] < dry.2[0]);
+    assert_eq!(s.height(), dry.3.as_slice(), "light rain soaks in without pooling");
+    s.advance(8.0 * 3600.0);
+    s.bake();
+    assert!(snapshot(&s) == dry, "drying should restore all four maps");
+}
