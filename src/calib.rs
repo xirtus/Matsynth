@@ -133,7 +133,8 @@ impl Calib {
             }
         }
         for r in m.rough.d.iter_mut() {
-            *r = self.rough.map(*r);
+            // Repeated quantiles at 1 can push the fitted knots slightly above 1.
+            *r = self.rough.map(*r).clamp(0.0, 1.0);
         }
     }
     /// Text form (3 lines).
