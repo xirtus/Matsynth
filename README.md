@@ -448,6 +448,27 @@ Rules for contributions are in [`docs/METHOD.md`](docs/METHOD.md): every change 
 `ab`, materials stay tileable and deterministic (`tests/grow.rs`), and component colours are
 measured from the scan, not picked by eye.
 
+## The whole stack
+
+Each of these does one thing well. They were made to work together, and they meet in Foreplay.
+
+| | What it makes | |
+| --- | --- | --- |
+| **[Foreplay](https://github.com/xirtus/Foreplay)** | The game engine where all of these meet | **Start here** for a whole game |
+| **[Genny](https://github.com/xirtus/genny)** | People, from bones to skin | The people in your world |
+| **[Fauna](https://github.com/xirtus/fauna)** | Animals, from bones to fur and feathers | The animals around them |
+| **[Flora](https://github.com/xirtus/flora)** | Trees, plants and forests | Where both can hide |
+| **[Instinct](https://github.com/xirtus/instinct)** | How bodies move: walking, swimming, flying, faces | Moves people and animals |
+| **[Eris](https://github.com/xirtus/eris)** | What people and animals want, and what they decide to do | Makes a lion hunt |
+| **[Matsynth](https://github.com/xirtus/Matsynth)** | Materials grown from math, no photo textures | You are here |
+| **[Tessera](https://github.com/xirtus/Tessera)** | A million small things, each at the detail you can see | Moss, leaves, stones |
+| **[Iguazu](https://github.com/xirtus/iguazu)** | Particles that touch the world and stay where they land | Dust, spray, sparks |
+| **[Neptune](https://github.com/xirtus/neptune)** | Water: oceans, rivers and waterfalls | Something to swim in |
+| **[RockForge](https://github.com/xirtus/rockforge)** | Rocks that split, weather and crack | Something to climb |
+| **[Miss Daisy](https://github.com/xirtus/missdaisy)** | Cars, suspension and driving | Something to drive |
+
+If you want materials, you are in the right place. If you want a world made of them, with people and animals in it, start with [Foreplay](https://github.com/xirtus/Foreplay).
+
 ## Credits and licence
 
 Matsynth is licensed under the [Mozilla Public License 2.0](LICENSE). It started as the
